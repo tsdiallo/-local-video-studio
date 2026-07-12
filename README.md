@@ -1,475 +1,346 @@
 # Local Video Studio
 
-Application Python **locale-first** pour transformer des images, des clips, du texte, une voix off et une musique en vidéos MP4 prêtes pour TikTok, Instagram Reels, YouTube et les formats carrés.
+Application Python locale pour créer des vidéos MP4 à partir d’images, de clips, de textes, d’une voix off et d’une musique.
 
-Le rendu repose sur **FFmpeg**. L’interface tourne localement avec **Gradio** : les médias restent sur la machine, sauf si l’option de partage Gradio est explicitement activée.
+La version `0.2.0` ajoute un assistant IA multi-provider pour générer automatiquement le script et le storyboard :
 
-> Statut : **MVP fonctionnel — v0.1.0**
+- **MiniMax**
+- **OpenAI / ChatGPT API**
+- **Anthropic / Claude API**
+- **Ollama en local**, notamment avec Llama 3
+- mode manuel sans IA
+
+> Important : l’IA génère actuellement les textes du storyboard. Le rendu final reste effectué par FFmpeg avec les médias fournis. Cette version ne génère pas encore des clips vidéo entièrement synthétiques à partir d’un prompt.
 
 ## Fonctionnalités
 
-- Interface web locale accessible depuis le navigateur.
-- Utilisation en ligne de commande pour automatiser les rendus.
+- Interface web locale avec Gradio.
 - Import de plusieurs images et clips vidéo.
-- Création automatique d’une scène par média.
-- Durée configurable pour chaque scène créée.
-- Ajout de textes ou légendes depuis un fichier UTF-8.
-- Ajout d’une voix off existante.
-- Ajout d’une musique de fond.
-- Export MP4 en H.264/AAC avec FFmpeg.
-- Recadrage automatique vers plusieurs formats sociaux.
-- Validation des paramètres avec Pydantic.
-- Architecture Python modulaire et testable.
+- Génération IA d’une légende par scène.
+- Modification manuelle du storyboard avant le rendu.
+- Formats TikTok/Reels, YouTube et carré.
+- Durée configurable par scène.
+- Musique de fond facultative.
+- Voix off facultative.
+- Export MP4 H.264/AAC avec FFmpeg.
+- CLI pour automatiser les rendus.
+- Clés API facultatives et jamais écrites dans le dépôt.
 
-## Formats disponibles
+## Fournisseurs IA
 
-| Preset | Résolution | Usage |
-|---|---:|---|
-| `Reels / TikTok 9:16` | 1080 × 1920 | TikTok, Instagram Reels, YouTube Shorts |
-| `YouTube 16:9` | 1920 × 1080 | YouTube, présentations, écrans classiques |
-| `Carré 1:1` | 1080 × 1080 | Publications Instagram, LinkedIn et publicités carrées |
+| Fournisseur | Clé requise | Modèle proposé par défaut | Usage |
+|---|---|---|---|
+| MiniMax | `MINIMAX_API_KEY` | `MiniMax-M3` | Script et storyboard cloud |
+| OpenAI | `OPENAI_API_KEY` | `gpt-4.1-mini` | Script et storyboard cloud |
+| Anthropic | `ANTHROPIC_API_KEY` | `claude-sonnet-4-5` | Script et storyboard cloud |
+| Ollama | Non | `llama3.2` | Script local, hors ligne après téléchargement |
+| Sans IA | Non | — | Saisie manuelle |
+
+Les modèles sont configurables dans l’interface. Les noms disponibles dépendent de ton compte fournisseur et peuvent évoluer.
+
+### Abonnement ChatGPT et API OpenAI
+
+Un abonnement ChatGPT mensuel ne donne pas automatiquement des crédits API OpenAI. L’application utilise une clé issue de la plateforme API OpenAI et la consommation API est facturée séparément.
 
 ## Prérequis
 
-- Python **3.11 ou supérieur**
+- Python 3.11 ou supérieur
 - FFmpeg disponible dans le `PATH`
-- Git, uniquement pour cloner le projet
+- Git pour cloner le dépôt
+- Ollama uniquement pour le mode local
 
-### Vérifier les prérequis
-
-```bash
-python --version
-ffmpeg -version
-```
-
-## Installation rapide
-
-### 1. Cloner le dépôt
-
-> Le dépôt porte actuellement un tiret au début de son nom.
+## Installation
 
 ```bash
 git clone https://github.com/tsdiallo/-local-video-studio.git
 cd -- -local-video-studio
+python -m venv .venv
 ```
 
-Sous PowerShell :
+Le `--` dans la commande `cd` évite que le nom du dossier commençant par `-` soit interprété comme une option. Renommer le dépôt sans tiret initial simplifierait les commandes.
 
-```powershell
-git clone https://github.com/tsdiallo/-local-video-studio.git
-Set-Location ./-local-video-studio
-```
-
-### 2. Créer l’environnement virtuel
-
-#### macOS / Linux
+### macOS ou Linux
 
 ```bash
-python3 -m venv .venv
 source .venv/bin/activate
+pip install -e ".[dev]"
 ```
 
-#### Windows PowerShell
-
-```powershell
-py -3.11 -m venv .venv
-.venv\Scripts\Activate.ps1
-```
-
-### 3. Installer FFmpeg
-
-#### macOS avec Homebrew
+Installation FFmpeg sur macOS :
 
 ```bash
 brew install ffmpeg
 ```
 
-#### Windows avec WinGet
-
-```powershell
-winget install --id Gyan.FFmpeg -e
-```
-
-Fermer puis rouvrir le terminal si `ffmpeg -version` n’est pas reconnu immédiatement.
-
-#### Ubuntu / Debian
+Sur Ubuntu/Debian :
 
 ```bash
 sudo apt update
 sudo apt install ffmpeg
 ```
 
-### 4. Installer l’application
+### Windows PowerShell
 
-```bash
-python -m pip install --upgrade pip
+```powershell
+.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
+winget install Gyan.FFmpeg
 ```
 
-Installation minimale, sans les outils de développement :
-
-```bash
-pip install -e .
-```
-
-## Lancer l’interface graphique
+## Lancer l’application
 
 ```bash
 local-video-studio ui
 ```
 
-Ouvrir ensuite :
+Puis ouvrir :
 
 ```text
 http://127.0.0.1:7860
 ```
 
-### Options réseau
-
-Changer le port :
+Paramètres facultatifs :
 
 ```bash
-local-video-studio ui --port 8080
+local-video-studio ui --host 0.0.0.0 --port 7860
 ```
 
-Rendre l’interface accessible sur le réseau local :
+N’utilise `--share` que si tu acceptes d’exposer temporairement l’interface via Gradio.
+
+## Utiliser Ollama et Llama 3 en local
+
+Installer Ollama depuis le site officiel, puis télécharger un modèle :
 
 ```bash
-local-video-studio ui --host 0.0.0.0
+ollama pull llama3.2
 ```
 
-Créer un lien public temporaire Gradio :
+Vérifier qu’Ollama fonctionne :
 
 ```bash
-local-video-studio ui --share
+ollama run llama3.2
 ```
 
-> `--share` expose temporairement l’interface via un service tiers. Ne l’utilisez pas avec des médias sensibles.
+L’application utilise par défaut :
 
-## Générer une vidéo depuis le terminal
+```text
+http://localhost:11434/api/chat
+```
 
-La commande `make` accepte une ou plusieurs images ou vidéos comme arguments.
+Dans l’interface :
+
+1. choisir `Ollama local` ;
+2. conserver `llama3.2` ou saisir un autre modèle installé ;
+3. ne pas renseigner de clé API ;
+4. saisir le sujet de la vidéo ;
+5. cliquer sur **Générer le storyboard avec l’IA**.
+
+## Configurer les clés API
+
+Deux méthodes sont disponibles.
+
+### Saisie temporaire dans l’interface
+
+La clé est utilisée uniquement pour la requête courante et n’est pas enregistrée par l’application.
+
+### Variables d’environnement
+
+Copier le modèle :
 
 ```bash
-local-video-studio make \
-  assets/intro.jpg \
-  assets/demo.mp4 \
-  assets/outro.png \
+cp .env.example .env
+```
+
+Variables supportées :
+
+```dotenv
+MINIMAX_API_KEY=
+OPENAI_API_KEY=
+ANTHROPIC_API_KEY=
+OLLAMA_BASE_URL=http://localhost:11434
+```
+
+Le fichier `.env` ne doit jamais être committé. Attention : l’application lit directement les variables du processus ; charge le fichier avant le lancement ou exporte les variables dans ton terminal.
+
+macOS/Linux :
+
+```bash
+export MINIMAX_API_KEY="ta-cle"
+local-video-studio ui
+```
+
+Windows PowerShell :
+
+```powershell
+$env:MINIMAX_API_KEY="ta-cle"
+local-video-studio ui
+```
+
+## Workflow dans l’interface
+
+1. importer les images ou clips dans l’ordre des scènes ;
+2. saisir le sujet, le produit ou l’objectif ;
+3. choisir MiniMax, OpenAI, Claude ou Ollama ;
+4. choisir le modèle et renseigner la clé si nécessaire ;
+5. générer le storyboard ;
+6. relire et modifier les textes ;
+7. choisir le format et la durée par scène ;
+8. ajouter éventuellement musique et voix off ;
+9. générer le MP4 final.
+
+Le nombre de lignes générées correspond au nombre de médias importés. Sans média, l’assistant génère une scène, mais le rendu vidéo nécessitera au moins un média.
+
+## Utilisation en CLI
+
+La CLI de rendu reste utilisable sans IA :
+
+```bash
+local-video-studio make image1.jpg image2.png \
+  --output outputs/demo.mp4 \
   --preset "Reels / TikTok 9:16" \
-  --duration 4 \
-  --output outputs/demo.mp4
+  --duration 4
 ```
 
-### Avec légendes, musique et voix off
+Avec un fichier de légendes :
 
 ```bash
-local-video-studio make \
-  assets/scene-01.jpg \
-  assets/scene-02.jpg \
-  assets/scene-03.mp4 \
-  --captions assets/captions.txt \
-  --soundtrack assets/music.mp3 \
-  --voiceover assets/voice.wav \
-  --preset "YouTube 16:9" \
-  --duration 5 \
-  --output outputs/presentation.mp4
+local-video-studio make image1.jpg image2.jpg \
+  --captions captions.txt \
+  --soundtrack musique.mp3 \
+  --voiceover narration.wav \
+  --output outputs/video.mp4
 ```
 
-### Paramètres de la commande `make`
-
-| Paramètre | Description | Valeur par défaut |
-|---|---|---|
-| `media` | Liste obligatoire d’images ou vidéos | — |
-| `--output`, `-o` | Chemin du MP4 généré | `outputs/video.mp4` |
-| `--preset` | Format de sortie | `Reels / TikTok 9:16` |
-| `--duration` | Durée d’une scène en secondes | `4.0` |
-| `--captions` | Fichier texte UTF-8 contenant les légendes | aucune |
-| `--soundtrack` | Musique de fond | aucune |
-| `--voiceover` | Fichier audio de voix off | aucune |
-
-Afficher l’aide complète :
-
-```bash
-local-video-studio --help
-local-video-studio make --help
-local-video-studio ui --help
-```
-
-## Fichier de légendes
-
-Créer un fichier texte UTF-8, par exemple `assets/captions.txt` :
+`captions.txt` contient une ligne par scène :
 
 ```text
-Présentez votre idée en quelques secondes.
-Montrez le produit ou le résultat principal.
-Terminez avec un appel à l’action clair.
+Une accroche courte
+Le bénéfice principal
+Un appel à l’action
 ```
 
-Chaque ligne non vide est associée à une scène dans l’ordre des médias fournis.
+## Formats disponibles
 
-## Médias recommandés
-
-### Images
-
-Formats courants acceptés par FFmpeg et Pillow :
-
-```text
-.jpg  .jpeg  .png  .webp
-```
-
-### Vidéos
-
-```text
-.mp4  .mov  .mkv  .webm
-```
-
-### Audio
-
-```text
-.wav  .mp3  .m4a  .aac  .flac
-```
-
-Pour un résultat prévisible :
-
-- utilisez des images suffisamment grandes ;
-- préférez une voix off WAV ou MP3 propre ;
-- évitez une musique déjà fortement compressée ;
-- vérifiez les licences des médias utilisés ;
-- conservez les chemins sans caractères exotiques si votre version de FFmpeg est ancienne.
+| Preset | Résolution | Usage |
+|---|---:|---|
+| Reels / TikTok 9:16 | 1080 × 1920 | TikTok, Reels, Shorts |
+| YouTube 16:9 | 1920 × 1080 | YouTube et écrans classiques |
+| Carré 1:1 | 1080 × 1080 | Instagram, LinkedIn, publicités |
 
 ## Architecture
 
 ```text
--local-video-studio/
-├── pyproject.toml
-├── README.md
-├── LICENSE
-├── presets/
-│   ├── youtube.json
-│   ├── reels.json
-│   └── square.json
-├── src/
-│   └── local_video_studio/
-│       ├── cli.py
-│       ├── domain/
-│       │   └── models.py
-│       ├── render/
-│       │   └── ffmpeg.py
-│       ├── services/
-│       │   ├── presets.py
-│       │   └── project_factory.py
-│       └── ui/
-│           └── gradio_app.py
-├── tests/
-├── assets/
-└── outputs/
+src/local_video_studio/
+├── cli.py
+├── domain/
+│   └── models.py
+├── render/
+│   └── ffmpeg.py
+├── services/
+│   ├── ai_providers.py
+│   ├── presets.py
+│   ├── project_factory.py
+│   └── script_generator.py
+└── ui/
+    └── gradio_app.py
 ```
 
-### Responsabilités principales
+### Rôle des composants
 
-- `domain/models.py` : modèles Pydantic du projet, des scènes et des presets.
-- `services/project_factory.py` : transformation des entrées utilisateur en projet vidéo validé.
-- `services/presets.py` : formats de sortie disponibles.
-- `render/ffmpeg.py` : génération des scènes, concaténation, audio et export final.
-- `ui/gradio_app.py` : interface web locale.
-- `cli.py` : commandes `ui` et `make`.
+- `ai_providers.py` : clients MiniMax, OpenAI, Anthropic et Ollama.
+- `script_generator.py` : prompt réalisateur, nettoyage et normalisation du storyboard.
+- `gradio_app.py` : interface et sélection du fournisseur.
+- `ffmpeg.py` : assemblage et export vidéo.
+- `project_factory.py` : conversion des entrées en projet validé.
 
-## Fonctionnement du pipeline
+## API utilisées
 
-```text
-Médias utilisateur
-       │
-       ▼
-Validation Pydantic
-       │
-       ▼
-Création des scènes
-       │
-       ▼
-Normalisation résolution / ratio
-       │
-       ▼
-Ajout des textes
-       │
-       ▼
-Concaténation des scènes
-       │
-       ▼
-Mixage voix off / musique
-       │
-       ▼
-Export H.264 + AAC
-```
+- OpenAI : `POST /v1/responses`
+- Anthropic : `POST /v1/messages`
+- MiniMax : `POST /v1/text/chatcompletion_v2`
+- Ollama : `POST /api/chat`
 
-## Développement
+Une URL personnalisée peut être fournie dans l’interface pour un proxy compatible, une instance locale ou un endpoint d’entreprise.
 
-Installer les dépendances de développement :
+## Sécurité
+
+- Ne mets jamais une clé réelle dans Git.
+- Ne modifie pas `.env.example` avec tes secrets.
+- Révoque immédiatement une clé exposée.
+- Les prompts envoyés aux fournisseurs cloud quittent la machine.
+- Avec Ollama, le prompt reste local tant que l’URL pointe vers l’instance locale.
+- Les médias ne sont actuellement pas envoyés au LLM : seuls le sujet et les paramètres du storyboard sont transmis.
+
+## Limites actuelles
+
+- Pas encore de génération text-to-video MiniMax/Hailuo.
+- Pas encore de génération d’images.
+- Pas encore de synthèse vocale automatisée depuis le storyboard.
+- Pas encore de transcription Whisper.
+- Pas de timeline graphique avancée.
+- Les clés saisies via l’UI vivent en mémoire pendant l’appel ; elles ne sont pas persistées.
+
+## Roadmap
+
+### 0.3
+
+- génération de voix via MiniMax Speech et Edge-TTS ;
+- sous-titres automatiques avec Whisper ;
+- sauvegarde et chargement des projets JSON ;
+- test de connexion pour chaque fournisseur.
+
+### 0.4
+
+- génération d’images par scène ;
+- intégration ComfyUI locale ;
+- choix automatique du nombre de scènes.
+
+### 0.5
+
+- génération de clips via MiniMax/Hailuo et fournisseurs compatibles ;
+- suivi asynchrone des tâches vidéo ;
+- cache des assets et reprise après erreur ;
+- file de rendu locale.
+
+## Développement et tests
 
 ```bash
 pip install -e ".[dev]"
-```
-
-### Tests
-
-```bash
 pytest
-```
-
-### Lint
-
-```bash
 ruff check .
-```
-
-### Formatage
-
-```bash
-ruff format .
-```
-
-### Vérification manuelle rapide
-
-```bash
-local-video-studio --help
-local-video-studio ui --help
-local-video-studio make --help
 ```
 
 ## Dépannage
 
-### `FFmpeg introuvable`
-
-Vérifier :
+### FFmpeg introuvable
 
 ```bash
 ffmpeg -version
 ```
 
-Si la commande échoue, installer FFmpeg puis redémarrer le terminal.
+Redémarre le terminal après l’installation si la commande n’est pas trouvée.
 
-### La commande `local-video-studio` n’existe pas
-
-Réactiver l’environnement virtuel puis réinstaller le projet :
+### Ollama inaccessible
 
 ```bash
-pip install -e .
+curl http://localhost:11434/api/chat \
+  -d '{"model":"llama3.2","messages":[{"role":"user","content":"Bonjour"}],"stream":false}'
 ```
 
-Alternative directe :
+Vérifie également que le modèle est installé :
 
 ```bash
-python -m local_video_studio.cli --help
+ollama list
 ```
 
-### Port Gradio déjà utilisé
+### Erreur 401 ou 403
 
-```bash
-local-video-studio ui --port 7861
-```
+La clé est absente, invalide, expirée ou ton plan n’autorise pas le modèle choisi.
 
-### Rendu lent
+### Modèle inconnu
 
-Le MVP privilégie la compatibilité CPU. Les vidéos longues, les médias 4K et les nombreux clips sont coûteux.
-
-Pour accélérer :
-
-- réduire la résolution des sources ;
-- utiliser des clips courts ;
-- éviter les médias 4K pour une sortie 1080p ;
-- stocker le projet sur un SSD ;
-- fermer les applications gourmandes pendant le rendu.
-
-### Texte mal affiché
-
-Le rendu dépend des polices disponibles sur le système. Installer une police Unicode compatible et relancer l’application.
-
-## Limites actuelles
-
-Cette version est un **assembleur et moteur de rendu automatisé**, pas encore un générateur text-to-video complet.
-
-Le MVP ne fournit pas encore :
-
-- génération automatique du script par LLM ;
-- génération locale d’images ;
-- génération text-to-video ;
-- transcription Whisper ;
-- génération automatique de sous-titres synchronisés ;
-- synthèse vocale directement depuis l’interface ;
-- timeline visuelle avancée ;
-- accélération matérielle sélectionnable depuis l’interface ;
-- système de projets persistants.
-
-## Roadmap
-
-### v0.2 — Audio et sous-titres
-
-- intégration d’Edge TTS ou Piper ;
-- transcription avec Whisper ;
-- génération de fichiers SRT ;
-- contrôle du volume musique/voix ;
-- fondu audio d’entrée et de sortie.
-
-### v0.3 — Assistant de création local
-
-- intégration Ollama ;
-- génération de script et découpage en scènes ;
-- suggestions de titres et appels à l’action ;
-- modèles de vidéos produit, tutoriel et présentation.
-
-### v0.4 — Images et animation
-
-- connecteur ComfyUI ;
-- génération d’images locale ;
-- effets Ken Burns ;
-- transitions configurables ;
-- overlays, logos et couleurs de marque.
-
-### v0.5 — Production
-
-- file de rendu ;
-- sauvegarde et reprise des projets ;
-- profils d’encodage CPU, NVIDIA, Apple VideoToolbox et Intel Quick Sync ;
-- packaging Windows et macOS ;
-- tests d’intégration FFmpeg en CI.
-
-## Confidentialité
-
-- Les fichiers sont traités localement par défaut.
-- Aucun média n’est envoyé à une API externe par le moteur de rendu.
-- Ne versionnez pas vos médias privés, voix ou rendus sensibles.
-- Le dossier `outputs/` doit rester ignoré par Git.
-- N’ajoutez jamais de clé API directement dans le code ou dans le dépôt.
-
-## Origine du projet
-
-Le projet reprend l’idée générale d’un pipeline de création vidéo automatisé inspiré de `Jane-xiaoer/paper-collage-ad-codex`, mais adopte une architecture Python autonome orientée application locale Windows/macOS.
-
-Le code de ce dépôt doit rester indépendant des modèles, médias, voix, polices et services tiers utilisés par l’utilisateur. Chaque ressource tierce conserve sa propre licence.
-
-## Contribution
-
-Les contributions sont bienvenues :
-
-1. créer une branche depuis `main` ;
-2. ajouter ou modifier les tests ;
-3. exécuter `pytest` et `ruff check .` ;
-4. ouvrir une pull request avec une description claire du changement.
-
-Exemple :
-
-```bash
-git checkout -b feature/whisper-subtitles
-pytest
-ruff check .
-git add .
-git commit -m "Ajoute la génération de sous-titres Whisper"
-git push -u origin feature/whisper-subtitles
-```
+Change le nom du modèle dans l’interface. Les modèles accessibles dépendent du fournisseur et du compte.
 
 ## Licence
 
-Distribué sous licence **MIT**. Voir le fichier [`LICENSE`](LICENSE).
-
----
-
-Développé par **Thierno Sadou Diallo**.
+MIT. Consulte `LICENSE`.
