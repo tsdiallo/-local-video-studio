@@ -1,0 +1,39 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "local-video-studio"
+version = "0.1.0"
+description = "Local-first Python application for assembling narrated social videos with FFmpeg."
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "Thierno Sadou Diallo"}]
+dependencies = [
+  "gradio>=5.0,<7",
+  "pydantic>=2.7,<3",
+  "Pillow>=10.3,<12",
+  "typer>=0.12,<1",
+]
+
+[project.optional-dependencies]
+tts = ["edge-tts>=6.1,<8"]
+dev = ["pytest>=8,<9", "ruff>=0.6,<1", "mypy>=1.11,<2"]
+
+[project.scripts]
+local-video-studio = "local_video_studio.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/local_video_studio"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
