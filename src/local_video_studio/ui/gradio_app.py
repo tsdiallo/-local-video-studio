@@ -51,11 +51,18 @@ def generate_ai_script(
         return "", f"❌ {exc}"
 
 
-def provider_defaults(provider_name: str) -> tuple[dict, dict, str]:
+def provider_defaults(provider_name: str) -> tuple[dict, dict, dict, str]:
     provider = AIProvider(provider_name)
     models = FALLBACK_MODELS[provider]
     default = DEFAULT_MODELS[provider]
     requires_key = provider not in {AIProvider.NONE, AIProvider.OLLAMA}
+    base_urls = {
+        AIProvider.NONE: "",
+        AIProvider.MINIMAX: "",
+        AIProvider.OPENAI: "",
+        AIProvider.ANTHROPIC: "",
+        AIProvider.OLLAMA: "http://localhost:11434",
+    }
     hints = {
         AIProvider.NONE: "Mode manuel : aucune requête IA.",
         AIProvider.MINIMAX: "Colle ta clé MiniMax. La clé reste en mémoire pendant la session et n’est pas écrite sur disque.",
@@ -71,6 +78,7 @@ def provider_defaults(provider_name: str) -> tuple[dict, dict, str]:
             value="",
             placeholder="La clé n’est jamais enregistrée par l’application",
         ),
+        gr.update(value=base_urls[provider]),
         hints[provider],
     )
 
@@ -234,7 +242,7 @@ def build_app() -> gr.Blocks:
         provider.change(
             provider_defaults,
             inputs=[provider],
-            outputs=[model, api_key, provider_hint],
+            outputs=[model, api_key, base_url, provider_hint],
         )
         load_models.click(
             refresh_models,
