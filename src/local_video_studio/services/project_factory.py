@@ -17,6 +17,7 @@ def create_project(
     durations: list[float] | None = None,
     motion: bool = False,
     duck_music: bool = False,
+    transition_seconds: float = 0.0,
 ) -> Project:
     if not files:
         raise ValueError("Ajoute au moins une image ou une vidéo.")
@@ -39,4 +40,5 @@ def create_project(
         output=Path(output),
         motion=motion,
         duck_music=duck_music,
+        transition_seconds=transition_seconds,
     )

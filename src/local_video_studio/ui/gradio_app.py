@@ -177,6 +177,7 @@ def run_autopilot(
     enable_images: bool,
     scene_count: float,
     use_cache: bool,
+    transition: float,
 ) -> tuple[str | None, str, str]:
     try:
         config = _config(provider_name, model, api_key, base_url)
@@ -199,6 +200,7 @@ def run_autopilot(
             generate_images=enable_images,
             scene_count=int(scene_count),
             use_cache=use_cache,
+            transition_seconds=float(transition),
         )
         updated_captions = result.captions or captions or ""
         return (
@@ -320,6 +322,10 @@ def build_app() -> gr.Blocks:
                             label="Réutiliser le cache IA",
                             info="Évite de régénérer storyboard et images identiques.",
                         )
+                        transition = gr.Slider(
+                            0.0, 2.0, value=0.0, step=0.1,
+                            label="Fondu au noir par scène (s) — 0 = désactivé",
+                        )
                         with gr.Row():
                             autopilot_button = gr.Button(
                                 "🚀 Tout générer (storyboard + voix + vidéo)", variant="primary"
@@ -427,6 +433,7 @@ def build_app() -> gr.Blocks:
                 enable_images,
                 scene_count,
                 use_cache,
+                transition,
             ],
             outputs=[preview, captions, status],
         )

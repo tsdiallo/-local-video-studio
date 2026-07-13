@@ -80,6 +80,7 @@ def autopilot(
     write_subtitles: bool = False,
     motion: bool = False,
     duck_music: bool = False,
+    transition_seconds: float = 0.0,
     generate_images: bool = False,
     scene_count: int = 3,
     image_model: str = DEFAULT_IMAGE_MODEL,
@@ -152,6 +153,7 @@ def autopilot(
         durations=durations,
         motion=motion,
         duck_music=duck_music,
+        transition_seconds=transition_seconds,
     )
 
     subtitles: Path | None = None
