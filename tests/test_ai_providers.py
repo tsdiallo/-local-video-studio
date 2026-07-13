@@ -94,27 +94,62 @@ def test_ollama_malformed_raises(monkeypatch: pytest.MonkeyPatch) -> None:
         generate_text(_config(AIProvider.OLLAMA), "sujet", "system")
 
 
-def test_post_maps_http_status_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(429, text="rate limited")
-
+def _use_transport(monkeypatch: pytest.MonkeyPatch, handler) -> None:
     transport = httpx.MockTransport(handler)
     real_client = httpx.Client
     monkeypatch.setattr(
         httpx, "Client", lambda **kwargs: real_client(transport=transport, **kwargs)
     )
+    # Neutralise l'attente entre les tentatives pour garder les tests rapides.
+    monkeypatch.setattr(ai_providers.time, "sleep", lambda _seconds: None)
+
+
+def test_post_retries_then_maps_http_status_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    attempts = {"count": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        attempts["count"] += 1
+        return httpx.Response(429, text="rate limited")
+
+    _use_transport(monkeypatch, handler)
     with pytest.raises(AIProviderError, match="429"):
         ai_providers._post("https://example.test/v1", headers={}, payload={}, timeout=5.0)
+    # 1 tentative initiale + MAX_RETRIES nouvelles tentatives.
+    assert attempts["count"] == ai_providers.MAX_RETRIES + 1
 
 
-def test_post_maps_connection_error(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_post_retries_then_succeeds(monkeypatch: pytest.MonkeyPatch) -> None:
+    attempts = {"count": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        attempts["count"] += 1
+        if attempts["count"] < 3:
+            return httpx.Response(503, text="unavailable")
+        return httpx.Response(200, json={"ok": True})
+
+    _use_transport(monkeypatch, handler)
+    result = ai_providers._post("https://example.test/v1", headers={}, payload={}, timeout=5.0)
+    assert result == {"ok": True}
+    assert attempts["count"] == 3
+
+
+def test_post_does_not_retry_client_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    attempts = {"count": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        attempts["count"] += 1
+        return httpx.Response(400, text="bad request")
+
+    _use_transport(monkeypatch, handler)
+    with pytest.raises(AIProviderError, match="400"):
+        ai_providers._post("https://example.test/v1", headers={}, payload={}, timeout=5.0)
+    assert attempts["count"] == 1
+
+
+def test_post_retries_then_maps_connection_error(monkeypatch: pytest.MonkeyPatch) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("boom")
 
-    transport = httpx.MockTransport(handler)
-    real_client = httpx.Client
-    monkeypatch.setattr(
-        httpx, "Client", lambda **kwargs: real_client(transport=transport, **kwargs)
-    )
+    _use_transport(monkeypatch, handler)
     with pytest.raises(AIProviderError):
         ai_providers._post("https://example.test/v1", headers={}, payload={}, timeout=5.0)

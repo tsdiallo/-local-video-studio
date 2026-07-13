@@ -18,9 +18,12 @@ from local_video_studio.services.ai_settings import (
     ollama_status,
     test_connection,
 )
+from local_video_studio.services.pipeline import autopilot
 from local_video_studio.services.presets import DEFAULT_PRESETS
 from local_video_studio.services.project_factory import create_project
+from local_video_studio.services.project_store import save_project
 from local_video_studio.services.script_generator import generate_storyboard
+from local_video_studio.services.tts import DEFAULT_VOICE, TTSError, TTSNotAvailableError
 
 
 def _config(provider_name: str, model: str, api_key: str, base_url: str) -> AIConfig:
@@ -154,6 +157,81 @@ def generate_video(
         return None, f"❌ {exc}"
 
 
+def run_autopilot(
+    files: list[str] | None,
+    subject: str,
+    captions: str,
+    provider_name: str,
+    model: str,
+    api_key: str,
+    base_url: str,
+    duration: float,
+    preset_name: str,
+    soundtrack: str | None,
+    voiceover: str | None,
+    enable_tts: bool,
+    voice: str,
+    enable_srt: bool,
+) -> tuple[str | None, str, str]:
+    try:
+        config = _config(provider_name, model, api_key, base_url)
+        output = Path("outputs") / "local-video.mp4"
+        result = autopilot(
+            files=files or [],
+            subject=subject,
+            captions=captions or "",
+            ai_config=config,
+            duration=duration,
+            preset_name=preset_name,
+            soundtrack=soundtrack,
+            voiceover=voiceover,
+            output=str(output),
+            enable_tts=enable_tts,
+            voice=voice or DEFAULT_VOICE,
+            write_subtitles=enable_srt,
+        )
+        updated_captions = result.captions or captions or ""
+        return (
+            str(result.render.output),
+            updated_captions,
+            f"✅ Vidéo générée : {result.render.output}",
+        )
+    except (
+        ValueError,
+        AIProviderError,
+        FFmpegNotFoundError,
+        RenderError,
+        TTSError,
+        TTSNotAvailableError,
+    ) as exc:
+        return None, captions or "", f"❌ {exc}"
+
+
+def save_project_file(
+    files: list[str] | None,
+    captions: str,
+    duration: float,
+    preset_name: str,
+    soundtrack: str | None,
+    voiceover: str | None,
+) -> tuple[str | None, str]:
+    try:
+        output = Path("outputs") / "local-video.mp4"
+        project = create_project(
+            files=files or [],
+            captions=captions,
+            duration=duration,
+            preset_name=preset_name,
+            soundtrack=soundtrack,
+            voiceover=voiceover,
+            output=str(output),
+        )
+        path = save_project(project, Path("outputs") / "project.json")
+        return str(path), f"✅ Projet enregistré : {path}"
+    except (ValueError, FFmpegNotFoundError, RenderError) as exc:
+        return None, f"❌ {exc}"
+
+
 def build_app() -> gr.Blocks:
     with gr.Blocks(title="Local Video Studio") as demo:
         gr.Markdown(
@@ -191,10 +269,33 @@ def build_app() -> gr.Blocks:
                             )
                         soundtrack = gr.Audio(label="Musique facultative", type="filepath")
                         voiceover = gr.Audio(label="Voix off facultative", type="filepath")
-                        generate = gr.Button("Générer la vidéo", variant="primary")
+                        with gr.Row():
+                            enable_tts = gr.Checkbox(
+                                value=False,
+                                label="Voix off IA (TTS)",
+                                info="Cale la durée de chaque scène sur sa narration.",
+                            )
+                            voice = gr.Textbox(
+                                value=DEFAULT_VOICE,
+                                label="Voix edge-tts",
+                                placeholder="Ex. fr-FR-DeniseNeural, fr-FR-HenriNeural",
+                            )
+                        enable_srt = gr.Checkbox(
+                            value=False,
+                            label="Sous-titres .srt",
+                            info="Écrit un fichier de sous-titres à côté de la vidéo.",
+                        )
+                        with gr.Row():
+                            autopilot_button = gr.Button(
+                                "🚀 Tout générer (storyboard + voix + vidéo)", variant="primary"
+                            )
+                            generate = gr.Button("Générer la vidéo")
+                        with gr.Row():
+                            save_button = gr.Button("💾 Enregistrer le projet (JSON)")
                     with gr.Column(scale=1):
                         preview = gr.Video(label="Résultat")
                         status = gr.Markdown()
+                        project_file = gr.File(label="Projet enregistré", visible=True)
 
             with gr.Tab("⚙️ Configuration IA"):
                 gr.Markdown(
@@ -268,5 +369,30 @@ def build_app() -> gr.Blocks:
             generate_video,
             inputs=[media, captions, duration, preset, soundtrack, voiceover],
             outputs=[preview, status],
+        )
+        autopilot_button.click(
+            run_autopilot,
+            inputs=[
+                media,
+                subject,
+                captions,
+                provider,
+                model,
+                api_key,
+                base_url,
+                duration,
+                preset,
+                soundtrack,
+                voiceover,
+                enable_tts,
+                voice,
+                enable_srt,
+            ],
+            outputs=[preview, captions, status],
+        )
+        save_button.click(
+            save_project_file,
+            inputs=[media, captions, duration, preset, soundtrack, voiceover],
+            outputs=[project_file, status],
         )
     return demo

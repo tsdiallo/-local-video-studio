@@ -21,7 +21,13 @@ La version `0.2.0` ajoute un assistant IA multi-provider pour générer automati
 - Formats TikTok/Reels, YouTube et carré.
 - Durée configurable par scène.
 - Musique de fond facultative.
-- Voix off facultative.
+- Voix off facultative, ou **voix off IA automatique (TTS edge-tts)**.
+- **Durée par scène calée automatiquement sur la narration** quand le TTS est actif.
+- **Mode « Tout générer »** : storyboard, voix off et rendu en une seule action.
+- **Sauvegarde/chargement de projet en JSON** pour rejouer un rendu.
+- **Sous-titres `.srt`** générés automatiquement à partir du storyboard.
+- Chargement automatique du fichier `.env`.
+- Nouvelles tentatives automatiques (backoff) sur les erreurs réseau des fournisseurs.
 - Export MP4 H.264/AAC avec FFmpeg.
 - CLI pour automatiser les rendus.
 - Clés API facultatives et jamais écrites dans le dépôt.
@@ -170,7 +176,7 @@ trouvée, ou pour imposer une police précise, définis :
 export LOCAL_VIDEO_STUDIO_FONT="/chemin/vers/police.ttf"
 ```
 
-Le fichier `.env` ne doit jamais être committé. Attention : l’application lit directement les variables du processus ; charge le fichier avant le lancement ou exporte les variables dans ton terminal.
+Le fichier `.env` ne doit jamais être committé. L’application charge automatiquement le fichier `.env` du répertoire courant au démarrage (CLI et `app.py`) via `python-dotenv` : les variables déjà présentes dans l’environnement ont la priorité et ne sont pas écrasées.
 
 macOS/Linux :
 
@@ -199,6 +205,56 @@ local-video-studio ui
 9. générer le MP4 final.
 
 Le nombre de lignes générées correspond au nombre de médias importés. Sans média, l’assistant génère une scène, mais le rendu vidéo nécessitera au moins un média.
+
+## Voix off automatique et pilote « Tout générer »
+
+Quand la voix off IA (TTS) est activée, l'application synthétise une narration
+par scène avec [edge-tts](https://github.com/rany2/edge-tts), assemble la piste
+voix off et **cale la durée de chaque scène sur sa narration**. La durée manuelle
+sert alors de repli pour les scènes sans texte.
+
+Installer l'extra TTS :
+
+```bash
+pip install -e ".[tts]"
+```
+
+Dans l'interface, onglet **Création vidéo** :
+
+1. importer les médias et saisir le sujet ;
+2. cocher **Voix off IA (TTS)** et choisir une voix (ex. `fr-FR-DeniseNeural`) ;
+3. cliquer sur **🚀 Tout générer** — le storyboard, la voix off et la vidéo sont
+   produits en une seule action.
+
+> edge-tts utilise le service de synthèse en ligne de Microsoft Edge : une
+> connexion réseau est nécessaire, mais aucune clé API.
+
+En CLI, la commande `auto` enchaîne tout le pipeline :
+
+```bash
+local-video-studio auto image1.jpg image2.jpg image3.jpg \
+  --subject "Pub pour une app de tâches" \
+  --provider "Ollama local" \
+  --tts --voice fr-FR-DeniseNeural \
+  --srt \
+  --output outputs/demo.mp4
+```
+
+L'option `--srt` (aussi disponible sur `make`) écrit un fichier de sous-titres
+`.srt` à côté de la vidéo, calé sur la durée de chaque scène.
+
+## Sauvegarder et rejouer un projet
+
+L'application peut sérialiser un projet en JSON (médias référencés par chemin) :
+
+- dans l'interface, bouton **💾 Enregistrer le projet (JSON)** ;
+- en CLI, l'option `--save-project chemin.json` sur `make` et `auto`.
+
+Pour rendre à nouveau un projet enregistré :
+
+```bash
+local-video-studio render-project outputs/project.json
+```
 
 ## Utilisation en CLI
 
@@ -248,17 +304,28 @@ src/local_video_studio/
 │   └── ffmpeg.py
 ├── services/
 │   ├── ai_providers.py
+│   ├── ai_settings.py
+│   ├── env.py
+│   ├── pipeline.py
 │   ├── presets.py
 │   ├── project_factory.py
-│   └── script_generator.py
+│   ├── project_store.py
+│   ├── script_generator.py
+│   ├── subtitles.py
+│   └── tts.py
 └── ui/
     └── gradio_app.py
 ```
 
 ### Rôle des composants
 
-- `ai_providers.py` : clients MiniMax, OpenAI, Anthropic et Ollama.
+- `ai_providers.py` : clients MiniMax, OpenAI, Anthropic et Ollama (avec backoff).
 - `script_generator.py` : prompt réalisateur, nettoyage et normalisation du storyboard.
+- `tts.py` : synthèse vocale edge-tts, durée par scène et assemblage de la voix off.
+- `subtitles.py` : génération d'un fichier `.srt` à partir des scènes.
+- `pipeline.py` : orchestration « Tout générer » (storyboard → voix off → durées → rendu).
+- `project_store.py` : sauvegarde et chargement d'un projet en JSON.
+- `env.py` : chargement automatique du fichier `.env`.
 - `gradio_app.py` : interface et sélection du fournisseur.
 - `ffmpeg.py` : assemblage et export vidéo.
 - `project_factory.py` : conversion des entrées en projet validé.
@@ -285,7 +352,7 @@ Une URL personnalisée peut être fournie dans l’interface pour un proxy compa
 
 - Pas encore de génération text-to-video MiniMax/Hailuo.
 - Pas encore de génération d’images.
-- Pas encore de synthèse vocale automatisée depuis le storyboard.
+- La voix off TTS nécessite une connexion réseau (service Edge en ligne).
 - Pas encore de transcription Whisper.
 - Pas de timeline graphique avancée.
 - Les clés saisies via l’UI vivent en mémoire pendant l’appel ; elles ne sont pas persistées.
@@ -294,10 +361,11 @@ Une URL personnalisée peut être fournie dans l’interface pour un proxy compa
 
 ### 0.3
 
-- génération de voix via MiniMax Speech et Edge-TTS ;
+- ✅ génération de voix via Edge-TTS et durée par scène automatique ;
+- ✅ sauvegarde et chargement des projets JSON ;
+- ✅ test de connexion pour chaque fournisseur ;
 - sous-titres automatiques avec Whisper ;
-- sauvegarde et chargement des projets JSON ;
-- test de connexion pour chaque fournisseur.
+- génération de voix via MiniMax Speech.
 
 ### 0.4
 

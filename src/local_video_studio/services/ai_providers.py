@@ -1,11 +1,17 @@
 from __future__ import annotations
 
 import os
+import time
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
 import httpx
+
+# Codes HTTP transitoires pour lesquels une nouvelle tentative a du sens.
+RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+MAX_RETRIES = 3
+BACKOFF_BASE_SECONDS = 2.0
 
 
 class AIProvider(StrEnum):
@@ -55,17 +61,36 @@ class AIConfig:
         return os.getenv(env_name) if env_name else None
 
 
-def _post(url: str, *, headers: dict[str, str], payload: dict[str, Any], timeout: float) -> dict[str, Any]:
-    try:
-        with httpx.Client(timeout=timeout) as client:
-            response = client.post(url, headers=headers, json=payload)
-            response.raise_for_status()
-            return response.json()
-    except httpx.HTTPStatusError as exc:
-        detail = exc.response.text[:500]
-        raise AIProviderError(f"Erreur API {exc.response.status_code}: {detail}") from exc
-    except (httpx.HTTPError, ValueError) as exc:
-        raise AIProviderError(f"Connexion au fournisseur impossible: {exc}") from exc
+def _post(
+    url: str,
+    *,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+    timeout: float,
+    max_retries: int = MAX_RETRIES,
+) -> dict[str, Any]:
+    for attempt in range(max_retries + 1):
+        try:
+            with httpx.Client(timeout=timeout) as client:
+                response = client.post(url, headers=headers, json=payload)
+                response.raise_for_status()
+                return response.json()
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            if status in RETRYABLE_STATUS and attempt < max_retries:
+                time.sleep(BACKOFF_BASE_SECONDS**attempt)
+                continue
+            detail = exc.response.text[:500]
+            raise AIProviderError(f"Erreur API {status}: {detail}") from exc
+        except (httpx.TimeoutException, httpx.TransportError) as exc:
+            if attempt < max_retries:
+                time.sleep(BACKOFF_BASE_SECONDS**attempt)
+                continue
+            raise AIProviderError(f"Connexion au fournisseur impossible: {exc}") from exc
+        except (httpx.HTTPError, ValueError) as exc:
+            raise AIProviderError(f"Connexion au fournisseur impossible: {exc}") from exc
+    # Boucle épuisée sans succès ni exception terminale (ne devrait pas arriver).
+    raise AIProviderError(f"Échec après {max_retries + 1} tentatives.")
 
 
 def generate_text(config: AIConfig, prompt: str, system_prompt: str) -> str:
