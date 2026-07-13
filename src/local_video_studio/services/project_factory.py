@@ -14,6 +14,7 @@ def create_project(
     soundtrack: str | None,
     voiceover: str | None,
     output: str,
+    durations: list[float] | None = None,
 ) -> Project:
     if not files:
         raise ValueError("Ajoute au moins une image ou une vidéo.")
@@ -22,7 +23,7 @@ def create_project(
     scenes = [
         Scene(
             source=Path(file),
-            duration=duration,
+            duration=durations[index] if durations and index < len(durations) else duration,
             caption=caption_lines[index] if index < len(caption_lines) else "",
         )
         for index, file in enumerate(files)

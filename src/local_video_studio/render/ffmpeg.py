@@ -52,6 +52,112 @@ def require_ffmpeg() -> str:
     return executable
 
 
+def require_ffprobe() -> str:
+    executable = shutil.which("ffprobe")
+    if not executable:
+        raise FFmpegNotFoundError(
+            "ffprobe est introuvable. Il est fourni avec FFmpeg — installe FFmpeg."
+        )
+    return executable
+
+
+def probe_duration(path: Path) -> float:
+    """Retourne la durée d'un média audio ou vidéo en secondes."""
+    ffprobe = require_ffprobe()
+    completed = subprocess.run(
+        [
+            ffprobe,
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=noprint_wrappers=1:nokey=1",
+            str(path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        raise RenderError(completed.stderr[-2000:] or "ffprobe a échoué")
+    try:
+        return float(completed.stdout.strip())
+    except ValueError as exc:
+        raise RenderError(f"Durée illisible pour {path}") from exc
+
+
+def pad_audio_to(source: Path, output: Path, duration: float) -> None:
+    """Rééchantillonne un audio en PCM stéréo et le complète en silence jusqu'à `duration`."""
+    ffmpeg = require_ffmpeg()
+    _run(
+        [
+            ffmpeg,
+            "-y",
+            "-i",
+            str(source),
+            "-af",
+            "apad",
+            "-t",
+            f"{duration:.3f}",
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
+            "-c:a",
+            "pcm_s16le",
+            str(output),
+        ]
+    )
+
+
+def silent_audio(output: Path, duration: float) -> None:
+    """Génère un segment de silence PCM stéréo de `duration` secondes."""
+    ffmpeg = require_ffmpeg()
+    _run(
+        [
+            ffmpeg,
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=48000:cl=stereo",
+            "-t",
+            f"{duration:.3f}",
+            "-c:a",
+            "pcm_s16le",
+            str(output),
+        ]
+    )
+
+
+def concat_audio(sources: list[Path], output: Path) -> None:
+    """Concatène des segments audio homogènes (même codec/format) sans réencodage."""
+    if not sources:
+        raise RenderError("Aucun segment audio à concaténer.")
+    ffmpeg = require_ffmpeg()
+    with tempfile.TemporaryDirectory(prefix="lvs-audio-") as temp_dir:
+        listing = Path(temp_dir) / "concat.txt"
+        listing.write_text(
+            "".join(f"file '{path.as_posix()}'\n" for path in sources), encoding="utf-8"
+        )
+        _run(
+            [
+                ffmpeg,
+                "-y",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                str(listing),
+                "-c",
+                "copy",
+                str(output),
+            ]
+        )
+
+
 def default_fontfile() -> Path | None:
     """Retourne une police lisible par FFmpeg, ou None si aucune n'est trouvée.
 

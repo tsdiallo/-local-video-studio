@@ -5,8 +5,13 @@ from pathlib import Path
 import typer
 
 from local_video_studio.render.ffmpeg import render
-from local_video_studio.services.project_factory import create_project
+from local_video_studio.services.ai_providers import AIConfig, AIProvider
+from local_video_studio.services.pipeline import autopilot
 from local_video_studio.services.presets import DEFAULT_PRESETS
+from local_video_studio.services.project_factory import create_project
+from local_video_studio.services.project_store import load_project
+from local_video_studio.services.project_store import save_project as store_save_project
+from local_video_studio.services.tts import DEFAULT_VOICE
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -28,6 +33,7 @@ def make(
     captions: Path | None = typer.Option(None, exists=True),
     soundtrack: Path | None = typer.Option(None, exists=True),
     voiceover: Path | None = typer.Option(None, exists=True),
+    save_project: Path | None = typer.Option(None, help="Enregistre le projet en JSON."),
 ) -> None:
     """Génère une vidéo depuis le terminal."""
     if preset not in DEFAULT_PRESETS:
@@ -42,5 +48,59 @@ def make(
         voiceover=str(voiceover) if voiceover else None,
         output=str(output),
     )
+    if save_project:
+        typer.echo(f"Projet enregistré: {store_save_project(project, save_project)}")
+    result = render(project)
+    typer.echo(f"Vidéo générée: {result.output}")
+
+
+@app.command()
+def auto(
+    media: list[Path] = typer.Argument(..., exists=True),
+    subject: str = typer.Option("", "--subject", "-s", help="Sujet passé à l'IA."),
+    provider: str = typer.Option(AIProvider.NONE.value, help="Fournisseur IA."),
+    model: str = typer.Option("", help="Modèle IA (défaut du fournisseur si vide)."),
+    output: Path = typer.Option(Path("outputs/video.mp4"), "--output", "-o"),
+    preset: str = typer.Option("Reels / TikTok 9:16"),
+    duration: float = typer.Option(4.0, min=0.1, max=120),
+    captions: Path | None = typer.Option(None, exists=True, help="Textes déjà rédigés."),
+    tts: bool = typer.Option(False, "--tts/--no-tts", help="Génère la voix off (edge-tts)."),
+    voice: str = typer.Option(DEFAULT_VOICE, help="Voix edge-tts."),
+    soundtrack: Path | None = typer.Option(None, exists=True),
+    save_project: Path | None = typer.Option(None, help="Enregistre le projet en JSON."),
+) -> None:
+    """Pipeline complet : storyboard IA, voix off et rendu en une commande."""
+    if preset not in DEFAULT_PRESETS:
+        raise typer.BadParameter(f"Preset inconnu. Valeurs: {', '.join(DEFAULT_PRESETS)}")
+    try:
+        provider_enum = AIProvider(provider)
+    except ValueError as exc:
+        valid = ", ".join(item.value for item in AIProvider)
+        raise typer.BadParameter(f"Fournisseur inconnu. Valeurs: {valid}") from exc
+
+    ai_config = AIConfig(provider=provider_enum, model=model)
+    caption_text = captions.read_text(encoding="utf-8") if captions else ""
+    result = autopilot(
+        files=[str(path) for path in media],
+        subject=subject,
+        captions=caption_text,
+        ai_config=ai_config,
+        duration=duration,
+        preset_name=preset,
+        soundtrack=str(soundtrack) if soundtrack else None,
+        voiceover=None,
+        output=str(output),
+        enable_tts=tts,
+        voice=voice,
+    )
+    if save_project:
+        typer.echo(f"Projet enregistré: {store_save_project(result.project, save_project)}")
+    typer.echo(f"Vidéo générée: {result.render.output}")
+
+
+@app.command(name="render-project")
+def render_project(project_file: Path = typer.Argument(..., exists=True)) -> None:
+    """Recharge un projet JSON et le rend à nouveau."""
+    project = load_project(project_file)
     result = render(project)
     typer.echo(f"Vidéo générée: {result.output}")
