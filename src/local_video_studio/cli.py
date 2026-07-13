@@ -8,6 +8,7 @@ from local_video_studio.render.ffmpeg import render
 from local_video_studio.services.ai_providers import AIConfig, AIProvider
 from local_video_studio.services.env import load_env
 from local_video_studio.services.image_gen import DEFAULT_IMAGE_MODEL
+from local_video_studio.services.jobs import JobQueue, JobStatus
 from local_video_studio.services.pipeline import autopilot
 from local_video_studio.services.presets import DEFAULT_PRESETS
 from local_video_studio.services.project_factory import create_project
@@ -17,6 +18,10 @@ from local_video_studio.services.subtitles import write_srt
 from local_video_studio.services.tts import DEFAULT_VOICE
 
 app = typer.Typer(no_args_is_help=True)
+queue_app = typer.Typer(no_args_is_help=True, help="File de rendu locale (batch).")
+app.add_typer(queue_app, name="queue")
+
+DEFAULT_QUEUE = Path("outputs/queue.json")
 
 
 @app.callback()
@@ -146,3 +151,42 @@ def render_project(project_file: Path = typer.Argument(..., exists=True)) -> Non
     project = load_project(project_file)
     result = render(project)
     typer.echo(f"Vidéo générée: {result.output}")
+
+
+@queue_app.command("add")
+def queue_add(
+    project_file: Path = typer.Argument(..., exists=True),
+    queue: Path = typer.Option(DEFAULT_QUEUE, "--queue", help="Fichier de file JSON."),
+) -> None:
+    """Ajoute un projet JSON à la file de rendu."""
+    job = JobQueue(queue).add(project_file)
+    typer.echo(f"Ajouté à la file: {job.id} ({project_file})")
+
+
+@queue_app.command("run")
+def queue_run(
+    queue: Path = typer.Option(DEFAULT_QUEUE, "--queue", help="Fichier de file JSON."),
+) -> None:
+    """Rend toutes les tâches en attente ou échouées."""
+    processed = JobQueue(queue).run()
+    if not processed:
+        typer.echo("Aucune tâche à traiter.")
+        return
+    for job in processed:
+        if job.status == JobStatus.DONE:
+            typer.echo(f"✅ {job.id} → {job.output}")
+        else:
+            typer.echo(f"❌ {job.id} : {job.error}")
+
+
+@queue_app.command("list")
+def queue_list(
+    queue: Path = typer.Option(DEFAULT_QUEUE, "--queue", help="Fichier de file JSON."),
+) -> None:
+    """Affiche l'état des tâches de la file."""
+    jobs = JobQueue(queue).jobs
+    if not jobs:
+        typer.echo("File vide.")
+        return
+    for job in jobs:
+        typer.echo(f"{job.id}  {job.status:<8}  {job.project_path}")

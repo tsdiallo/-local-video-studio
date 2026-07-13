@@ -31,6 +31,7 @@ La version `0.2.0` ajoute un assistant IA multi-provider pour générer automati
 - **Zoom Ken Burns** et **ducking musique/voix** automatiques (optionnels).
 - **Génération d'images par scène** (texte → vidéo sans média, via OpenAI).
 - **Cache des résultats IA** (storyboard, images) pour des reruns rapides.
+- **File de rendu locale** (batch) avec reprise des tâches échouées.
 - Export MP4 H.264/AAC avec FFmpeg.
 - CLI pour automatiser les rendus.
 - Clés API facultatives et jamais écrites dans le dépôt.
@@ -268,6 +269,23 @@ sans importer de média, puis clique sur **🚀 Tout générer**.
 > crédits API. Le modèle par défaut est `gpt-image-1` (`--image-model` pour en
 > changer).
 
+## File de rendu locale (batch)
+
+Pour produire plusieurs vidéos sans surveillance, enregistre chaque projet en
+JSON (`--save-project`), ajoute-les à une file, puis lance le traitement :
+
+```bash
+local-video-studio queue add outputs/projet-1.json
+local-video-studio queue add outputs/projet-2.json
+local-video-studio queue run
+local-video-studio queue list
+```
+
+La file est persistée (`outputs/queue.json`). `queue run` traite les tâches en
+attente **et reprend les tâches échouées** ; une tâche interrompue en cours est
+automatiquement remise en attente au prochain lancement. Un échec de rendu
+n'interrompt pas la file : les tâches suivantes sont quand même traitées.
+
 ## Cache des résultats IA
 
 Les appels coûteux (storyboard, images) sont mis en cache dans `outputs/.cache`,
@@ -361,6 +379,7 @@ src/local_video_studio/
 │   ├── cache.py
 │   ├── env.py
 │   ├── image_gen.py
+│   ├── jobs.py
 │   ├── pipeline.py
 │   ├── presets.py
 │   ├── project_factory.py
@@ -380,6 +399,7 @@ src/local_video_studio/
 - `subtitles.py` : génération d'un fichier `.srt` à partir des scènes.
 - `image_gen.py` : génération d'une image par scène via l'API OpenAI Images.
 - `cache.py` : cache adressé par contenu des résultats IA (storyboard, images).
+- `jobs.py` : file de rendu locale persistée, avec reprise des tâches.
 - `pipeline.py` : orchestration « Tout générer » (images → storyboard → voix off → durées → rendu).
 - `project_store.py` : sauvegarde et chargement d'un projet en JSON.
 - `env.py` : chargement automatique du fichier `.env`.
@@ -435,7 +455,7 @@ Une URL personnalisée peut être fournie dans l’interface pour un proxy compa
 - génération de clips via MiniMax/Hailuo et fournisseurs compatibles ;
 - suivi asynchrone des tâches vidéo ;
 - ✅ cache des assets et reprise après erreur ;
-- file de rendu locale.
+- ✅ file de rendu locale.
 
 ## Développement et tests
 
