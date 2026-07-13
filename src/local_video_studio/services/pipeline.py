@@ -6,6 +6,12 @@ from pathlib import Path
 from local_video_studio.domain.models import Project
 from local_video_studio.render.ffmpeg import RenderResult, render
 from local_video_studio.services.ai_providers import AIConfig, AIProvider
+from local_video_studio.services.image_gen import (
+    DEFAULT_IMAGE_MODEL,
+    build_images,
+    preset_image_size,
+)
+from local_video_studio.services.presets import DEFAULT_PRESETS
 from local_video_studio.services.project_factory import create_project
 from local_video_studio.services.script_generator import generate_storyboard
 from local_video_studio.services.subtitles import write_srt
@@ -18,6 +24,10 @@ class AutopilotResult:
     render: RenderResult
     captions: str
     subtitles: Path | None = None
+
+
+def _has_ai(ai_config: AIConfig | None) -> bool:
+    return ai_config is not None and ai_config.provider is not AIProvider.NONE
 
 
 def _resolve_captions(
@@ -52,20 +62,46 @@ def autopilot(
     write_subtitles: bool = False,
     motion: bool = False,
     duck_music: bool = False,
+    generate_images: bool = False,
+    scene_count: int = 3,
+    image_model: str = DEFAULT_IMAGE_MODEL,
     work_dir: Path | None = None,
 ) -> AutopilotResult:
-    """Pipeline complet : storyboard (IA) → voix off (TTS) → durées → rendu FFmpeg.
+    """Pipeline complet : (images IA) → storyboard → voix off → durées → rendu FFmpeg.
 
     Si `captions` est vide et qu'un fournisseur IA est actif, le storyboard est généré.
+    Si `generate_images` est vrai et qu'aucun média n'est fourni, une image par scène
+    est générée à partir du storyboard.
     Si `enable_tts` est vrai, une voix off est synthétisée et la durée de chaque scène
     est calée sur sa narration.
     """
+    work_root = Path(work_dir) if work_dir is not None else Path(output).parent
+
     if not files:
-        raise ValueError("Ajoute au moins une image ou une vidéo.")
+        if not (generate_images and _has_ai(ai_config)):
+            raise ValueError(
+                "Ajoute au moins un média, ou active la génération d'images IA."
+            )
+        count = max(1, scene_count)
+        text = _resolve_captions(captions, ai_config, subject, count, duration, preset_name)
+        caption_lines = [line.strip() for line in text.splitlines() if line.strip()] or [subject]
+        preset = DEFAULT_PRESETS[preset_name]
+        prompts = [f"{subject}. Scène : {line}".strip(" .") for line in caption_lines]
+        images = build_images(
+            prompts,
+            work_root / ".images",
+            ai_config,  # type: ignore[arg-type]  # _has_ai garantit non-None
+            model=image_model,
+            size=preset_image_size(preset.width, preset.height),
+        )
+        files = [str(path) for path in images]
+    else:
+        text = _resolve_captions(
+            captions, ai_config, subject, len(files), duration, preset_name
+        )
+        caption_lines = [line.strip() for line in text.splitlines() if line.strip()]
 
     scene_count = len(files)
-    text = _resolve_captions(captions, ai_config, subject, scene_count, duration, preset_name)
-    caption_lines = [line.strip() for line in text.splitlines() if line.strip()]
 
     durations: list[float] | None = None
     resolved_voiceover = voiceover
@@ -74,9 +110,8 @@ def autopilot(
             raise ValueError("Active l'IA ou saisis des textes pour générer la voix off.")
         # Une narration par scène, alignée sur le nombre de médias.
         scene_captions = (caption_lines + [""] * scene_count)[:scene_count]
-        work = Path(work_dir) if work_dir is not None else Path(output).parent / ".tts"
         result = build_voiceover(
-            scene_captions, work, voice=voice, fallback_duration=duration
+            scene_captions, work_root / ".tts", voice=voice, fallback_duration=duration
         )
         durations = result.durations
         resolved_voiceover = str(result.path)

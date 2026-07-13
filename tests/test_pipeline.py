@@ -105,6 +105,49 @@ def test_autopilot_tts_sets_per_scene_durations(
     assert str(project.voiceover) == str(voice_path.resolve())
 
 
+def test_autopilot_without_media_requires_images() -> None:
+    with pytest.raises(ValueError):
+        pipeline.autopilot(
+            [], "sujet", "", AIConfig(provider=AIProvider.NONE), 4.0, "Carré 1:1", None, None,
+            "out.mp4",
+        )
+
+
+def test_autopilot_generates_images_when_no_media(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    captured = _capture_render(monkeypatch)
+    monkeypatch.setattr(pipeline, "generate_storyboard", lambda *a, **k: "Plan large\nGros plan")
+
+    def fake_build_images(prompts, work_dir, config, **kwargs):
+        assert list(prompts)  # au moins un prompt dérivé du storyboard
+        paths = []
+        for index in range(len(list(prompts))):
+            path = Path(work_dir) / f"img-{index}.png"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"PNG")
+            paths.append(path)
+        return paths
+
+    monkeypatch.setattr(pipeline, "build_images", fake_build_images)
+    result = pipeline.autopilot(
+        [],
+        "un renard",
+        "",
+        AIConfig(provider=AIProvider.OPENAI, api_key="k"),
+        4.0,
+        "Carré 1:1",
+        None,
+        None,
+        str(tmp_path / "out.mp4"),
+        generate_images=True,
+        scene_count=2,
+    )
+    project = captured["project"]
+    assert len(project.scenes) == 2
+    assert result.captions == "Plan large\nGros plan"
+
+
 def test_autopilot_tts_requires_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _capture_render(monkeypatch)
     files = _media(tmp_path, 1)

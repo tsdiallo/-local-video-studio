@@ -29,6 +29,7 @@ La version `0.2.0` ajoute un assistant IA multi-provider pour générer automati
 - Chargement automatique du fichier `.env`.
 - Nouvelles tentatives automatiques (backoff) sur les erreurs réseau des fournisseurs.
 - **Zoom Ken Burns** et **ducking musique/voix** automatiques (optionnels).
+- **Génération d'images par scène** (texte → vidéo sans média, via OpenAI).
 - Export MP4 H.264/AAC avec FFmpeg.
 - CLI pour automatiser les rendus.
 - Clés API facultatives et jamais écrites dans le dépôt.
@@ -244,6 +245,28 @@ local-video-studio auto image1.jpg image2.jpg image3.jpg \
 L'option `--srt` (aussi disponible sur `make`) écrit un fichier de sous-titres
 `.srt` à côté de la vidéo, calé sur la durée de chaque scène.
 
+## Générer les images (texte → vidéo)
+
+Sans média fourni, l'application peut **générer une image par scène** à partir du
+storyboard, via l'API OpenAI Images (une clé `OPENAI_API_KEY` est requise). La
+taille des images s'adapte à l'orientation du format choisi.
+
+```bash
+local-video-studio auto \
+  --subject "Voyage minimaliste au Japon" \
+  --provider "OpenAI / ChatGPT" \
+  --images --scenes 4 \
+  --tts --srt \
+  --output outputs/japon.mp4
+```
+
+Dans l'interface, coche **Générer les images (IA)** et règle le nombre de scènes,
+sans importer de média, puis clique sur **🚀 Tout générer**.
+
+> La génération d'images utilise un fournisseur cloud (OpenAI) et consomme des
+> crédits API. Le modèle par défaut est `gpt-image-1` (`--image-model` pour en
+> changer).
+
 ## Effets automatiques (expérimental)
 
 Deux effets automatisent la mise en valeur sans montage manuel. Ils sont
@@ -325,6 +348,7 @@ src/local_video_studio/
 │   ├── ai_providers.py
 │   ├── ai_settings.py
 │   ├── env.py
+│   ├── image_gen.py
 │   ├── pipeline.py
 │   ├── presets.py
 │   ├── project_factory.py
@@ -342,7 +366,8 @@ src/local_video_studio/
 - `script_generator.py` : prompt réalisateur, nettoyage et normalisation du storyboard.
 - `tts.py` : synthèse vocale edge-tts, durée par scène et assemblage de la voix off.
 - `subtitles.py` : génération d'un fichier `.srt` à partir des scènes.
-- `pipeline.py` : orchestration « Tout générer » (storyboard → voix off → durées → rendu).
+- `image_gen.py` : génération d'une image par scène via l'API OpenAI Images.
+- `pipeline.py` : orchestration « Tout générer » (images → storyboard → voix off → durées → rendu).
 - `project_store.py` : sauvegarde et chargement d'un projet en JSON.
 - `env.py` : chargement automatique du fichier `.env`.
 - `gradio_app.py` : interface et sélection du fournisseur.
@@ -370,7 +395,7 @@ Une URL personnalisée peut être fournie dans l’interface pour un proxy compa
 ## Limites actuelles
 
 - Pas encore de génération text-to-video MiniMax/Hailuo.
-- Pas encore de génération d’images.
+- La génération d’images passe par OpenAI et consomme des crédits API.
 - La voix off TTS nécessite une connexion réseau (service Edge en ligne).
 - Pas encore de transcription Whisper.
 - Pas de timeline graphique avancée.
@@ -388,7 +413,7 @@ Une URL personnalisée peut être fournie dans l’interface pour un proxy compa
 
 ### 0.4
 
-- génération d’images par scène ;
+- ✅ génération d’images par scène (OpenAI Images) ;
 - intégration ComfyUI locale ;
 - choix automatique du nombre de scènes.
 

@@ -174,6 +174,8 @@ def run_autopilot(
     enable_srt: bool,
     enable_motion: bool,
     enable_duck: bool,
+    enable_images: bool,
+    scene_count: float,
 ) -> tuple[str | None, str, str]:
     try:
         config = _config(provider_name, model, api_key, base_url)
@@ -193,6 +195,8 @@ def run_autopilot(
             write_subtitles=enable_srt,
             motion=enable_motion,
             duck_music=enable_duck,
+            generate_images=enable_images,
+            scene_count=int(scene_count),
         )
         updated_captions = result.captions or captions or ""
         return (
@@ -301,6 +305,15 @@ def build_app() -> gr.Blocks:
                                 info="Baisse la musique quand la voix parle (expérimental).",
                             )
                         with gr.Row():
+                            enable_images = gr.Checkbox(
+                                value=False,
+                                label="Générer les images (IA)",
+                                info="Sans média : crée une image par scène (OpenAI).",
+                            )
+                            scene_count = gr.Slider(
+                                1, 12, value=3, step=1, label="Scènes si génération d'images"
+                            )
+                        with gr.Row():
                             autopilot_button = gr.Button(
                                 "🚀 Tout générer (storyboard + voix + vidéo)", variant="primary"
                             )
@@ -404,6 +417,8 @@ def build_app() -> gr.Blocks:
                 enable_srt,
                 enable_motion,
                 enable_duck,
+                enable_images,
+                scene_count,
             ],
             outputs=[preview, captions, status],
         )
