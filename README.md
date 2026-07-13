@@ -30,6 +30,7 @@ La version `0.2.0` ajoute un assistant IA multi-provider pour générer automati
 - Nouvelles tentatives automatiques (backoff) sur les erreurs réseau des fournisseurs.
 - **Zoom Ken Burns** et **ducking musique/voix** automatiques (optionnels).
 - **Génération d'images par scène** (texte → vidéo sans média, via OpenAI).
+- **Cache des résultats IA** (storyboard, images) pour des reruns rapides.
 - Export MP4 H.264/AAC avec FFmpeg.
 - CLI pour automatiser les rendus.
 - Clés API facultatives et jamais écrites dans le dépôt.
@@ -267,6 +268,16 @@ sans importer de média, puis clique sur **🚀 Tout générer**.
 > crédits API. Le modèle par défaut est `gpt-image-1` (`--image-model` pour en
 > changer).
 
+## Cache des résultats IA
+
+Les appels coûteux (storyboard, images) sont mis en cache dans `outputs/.cache`,
+avec une clé dérivée des entrées (fournisseur, modèle, sujet, taille…). Relancer
+un rendu après avoir seulement changé la musique ou le format ne régénère pas le
+storyboard ni les images identiques, et évite de reconsommer des crédits API.
+
+Désactiver le cache avec `--no-cache` (CLI) ou en décochant **Réutiliser le cache
+IA** dans l'interface.
+
 ## Effets automatiques (expérimental)
 
 Deux effets automatisent la mise en valeur sans montage manuel. Ils sont
@@ -347,6 +358,7 @@ src/local_video_studio/
 ├── services/
 │   ├── ai_providers.py
 │   ├── ai_settings.py
+│   ├── cache.py
 │   ├── env.py
 │   ├── image_gen.py
 │   ├── pipeline.py
@@ -367,6 +379,7 @@ src/local_video_studio/
 - `tts.py` : synthèse vocale edge-tts, durée par scène et assemblage de la voix off.
 - `subtitles.py` : génération d'un fichier `.srt` à partir des scènes.
 - `image_gen.py` : génération d'une image par scène via l'API OpenAI Images.
+- `cache.py` : cache adressé par contenu des résultats IA (storyboard, images).
 - `pipeline.py` : orchestration « Tout générer » (images → storyboard → voix off → durées → rendu).
 - `project_store.py` : sauvegarde et chargement d'un projet en JSON.
 - `env.py` : chargement automatique du fichier `.env`.
@@ -421,7 +434,7 @@ Une URL personnalisée peut être fournie dans l’interface pour un proxy compa
 
 - génération de clips via MiniMax/Hailuo et fournisseurs compatibles ;
 - suivi asynchrone des tâches vidéo ;
-- cache des assets et reprise après erreur ;
+- ✅ cache des assets et reprise après erreur ;
 - file de rendu locale.
 
 ## Développement et tests

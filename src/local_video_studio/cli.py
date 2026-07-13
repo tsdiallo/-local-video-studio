@@ -93,6 +93,7 @@ def auto(
     images: bool = typer.Option(False, "--images", help="Génère les images (sans média)."),
     scenes: int = typer.Option(3, min=1, max=20, help="Nombre de scènes si --images."),
     image_model: str = typer.Option(DEFAULT_IMAGE_MODEL, help="Modèle de génération d'images."),
+    cache: bool = typer.Option(True, "--cache/--no-cache", help="Réutilise les résultats IA."),
     soundtrack: Path | None = typer.Option(None, exists=True),
     save_project: Path | None = typer.Option(None, help="Enregistre le projet en JSON."),
 ) -> None:
@@ -128,6 +129,7 @@ def auto(
         generate_images=images,
         scene_count=scenes,
         image_model=image_model,
+        use_cache=cache,
         motion=motion,
         duck_music=duck,
     )

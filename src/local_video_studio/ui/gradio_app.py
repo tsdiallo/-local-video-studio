@@ -176,6 +176,7 @@ def run_autopilot(
     enable_duck: bool,
     enable_images: bool,
     scene_count: float,
+    use_cache: bool,
 ) -> tuple[str | None, str, str]:
     try:
         config = _config(provider_name, model, api_key, base_url)
@@ -197,6 +198,7 @@ def run_autopilot(
             duck_music=enable_duck,
             generate_images=enable_images,
             scene_count=int(scene_count),
+            use_cache=use_cache,
         )
         updated_captions = result.captions or captions or ""
         return (
@@ -313,6 +315,11 @@ def build_app() -> gr.Blocks:
                             scene_count = gr.Slider(
                                 1, 12, value=3, step=1, label="Scènes si génération d'images"
                             )
+                        use_cache = gr.Checkbox(
+                            value=True,
+                            label="Réutiliser le cache IA",
+                            info="Évite de régénérer storyboard et images identiques.",
+                        )
                         with gr.Row():
                             autopilot_button = gr.Button(
                                 "🚀 Tout générer (storyboard + voix + vidéo)", variant="primary"
@@ -419,6 +426,7 @@ def build_app() -> gr.Blocks:
                 enable_duck,
                 enable_images,
                 scene_count,
+                use_cache,
             ],
             outputs=[preview, captions, status],
         )
