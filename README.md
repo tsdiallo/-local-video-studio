@@ -28,6 +28,7 @@ La version `0.2.0` ajoute un assistant IA multi-provider pour générer automati
 - **Sous-titres `.srt`** générés automatiquement à partir du storyboard.
 - Chargement automatique du fichier `.env`.
 - Nouvelles tentatives automatiques (backoff) sur les erreurs réseau des fournisseurs.
+- **Zoom Ken Burns** et **ducking musique/voix** automatiques (optionnels).
 - Export MP4 H.264/AAC avec FFmpeg.
 - CLI pour automatiser les rendus.
 - Clés API facultatives et jamais écrites dans le dépôt.
@@ -242,6 +243,24 @@ local-video-studio auto image1.jpg image2.jpg image3.jpg \
 
 L'option `--srt` (aussi disponible sur `make`) écrit un fichier de sous-titres
 `.srt` à côté de la vidéo, calé sur la durée de chaque scène.
+
+## Effets automatiques (expérimental)
+
+Deux effets automatisent la mise en valeur sans montage manuel. Ils sont
+**désactivés par défaut** :
+
+- `--motion` : **zoom Ken Burns** progressif par scène (utilise le champ
+  `Scene.zoom`, `1.08` par défaut) ;
+- `--duck` : **ducking** de la musique, qui baisse automatiquement sous la voix
+  (compression side-chain) au lieu d'un volume fixe.
+
+```bash
+local-video-studio auto media/*.jpg --subject "Démo" --tts --motion --duck \
+  --soundtrack musique.mp3 --output outputs/demo.mp4
+```
+
+Dans l'interface, coche **Zoom Ken Burns** et/ou **Ducking musique** avant
+« Tout générer ». Ces effets étant récents, valide-les sur un premier rendu.
 
 ## Sauvegarder et rejouer un projet
 

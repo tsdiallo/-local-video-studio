@@ -43,6 +43,10 @@ class Project(BaseModel):
     soundtrack: Path | None = None
     voiceover: Path | None = None
     output: Path = Path("outputs/video.mp4")
+    # Mouvement Ken Burns (zoom progressif) par scène — voir Scene.zoom.
+    motion: bool = False
+    # Abaisse la musique sous la voix (side-chain) quand les deux sont présentes.
+    duck_music: bool = False
 
     @field_validator("soundtrack", "voiceover")
     @classmethod
@@ -55,7 +59,7 @@ class Project(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def output_must_be_mp4(self) -> "Project":
+    def output_must_be_mp4(self) -> Project:
         if self.output.suffix.lower() != ".mp4":
             raise ValueError("La sortie doit être un fichier .mp4")
         self.output = self.output.expanduser().resolve()

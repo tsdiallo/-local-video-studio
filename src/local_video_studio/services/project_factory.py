@@ -15,6 +15,8 @@ def create_project(
     voiceover: str | None,
     output: str,
     durations: list[float] | None = None,
+    motion: bool = False,
+    duck_music: bool = False,
 ) -> Project:
     if not files:
         raise ValueError("Ajoute au moins une image ou une vidéo.")
@@ -35,4 +37,6 @@ def create_project(
         soundtrack=Path(soundtrack) if soundtrack else None,
         voiceover=Path(voiceover) if voiceover else None,
         output=Path(output),
+        motion=motion,
+        duck_music=duck_music,
     )
