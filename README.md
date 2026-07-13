@@ -25,6 +25,9 @@ La version `0.2.0` ajoute un assistant IA multi-provider pour générer automati
 - **Durée par scène calée automatiquement sur la narration** quand le TTS est actif.
 - **Mode « Tout générer »** : storyboard, voix off et rendu en une seule action.
 - **Sauvegarde/chargement de projet en JSON** pour rejouer un rendu.
+- **Sous-titres `.srt`** générés automatiquement à partir du storyboard.
+- Chargement automatique du fichier `.env`.
+- Nouvelles tentatives automatiques (backoff) sur les erreurs réseau des fournisseurs.
 - Export MP4 H.264/AAC avec FFmpeg.
 - CLI pour automatiser les rendus.
 - Clés API facultatives et jamais écrites dans le dépôt.
@@ -173,7 +176,7 @@ trouvée, ou pour imposer une police précise, définis :
 export LOCAL_VIDEO_STUDIO_FONT="/chemin/vers/police.ttf"
 ```
 
-Le fichier `.env` ne doit jamais être committé. Attention : l’application lit directement les variables du processus ; charge le fichier avant le lancement ou exporte les variables dans ton terminal.
+Le fichier `.env` ne doit jamais être committé. L’application charge automatiquement le fichier `.env` du répertoire courant au démarrage (CLI et `app.py`) via `python-dotenv` : les variables déjà présentes dans l’environnement ont la priorité et ne sont pas écrasées.
 
 macOS/Linux :
 
@@ -233,8 +236,12 @@ local-video-studio auto image1.jpg image2.jpg image3.jpg \
   --subject "Pub pour une app de tâches" \
   --provider "Ollama local" \
   --tts --voice fr-FR-DeniseNeural \
+  --srt \
   --output outputs/demo.mp4
 ```
+
+L'option `--srt` (aussi disponible sur `make`) écrit un fichier de sous-titres
+`.srt` à côté de la vidéo, calé sur la durée de chaque scène.
 
 ## Sauvegarder et rejouer un projet
 
@@ -298,11 +305,13 @@ src/local_video_studio/
 ├── services/
 │   ├── ai_providers.py
 │   ├── ai_settings.py
+│   ├── env.py
 │   ├── pipeline.py
 │   ├── presets.py
 │   ├── project_factory.py
 │   ├── project_store.py
 │   ├── script_generator.py
+│   ├── subtitles.py
 │   └── tts.py
 └── ui/
     └── gradio_app.py
@@ -310,11 +319,13 @@ src/local_video_studio/
 
 ### Rôle des composants
 
-- `ai_providers.py` : clients MiniMax, OpenAI, Anthropic et Ollama.
+- `ai_providers.py` : clients MiniMax, OpenAI, Anthropic et Ollama (avec backoff).
 - `script_generator.py` : prompt réalisateur, nettoyage et normalisation du storyboard.
 - `tts.py` : synthèse vocale edge-tts, durée par scène et assemblage de la voix off.
+- `subtitles.py` : génération d'un fichier `.srt` à partir des scènes.
 - `pipeline.py` : orchestration « Tout générer » (storyboard → voix off → durées → rendu).
 - `project_store.py` : sauvegarde et chargement d'un projet en JSON.
+- `env.py` : chargement automatique du fichier `.env`.
 - `gradio_app.py` : interface et sélection du fournisseur.
 - `ffmpeg.py` : assemblage et export vidéo.
 - `project_factory.py` : conversion des entrées en projet validé.

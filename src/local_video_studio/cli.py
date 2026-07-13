@@ -6,14 +6,22 @@ import typer
 
 from local_video_studio.render.ffmpeg import render
 from local_video_studio.services.ai_providers import AIConfig, AIProvider
+from local_video_studio.services.env import load_env
 from local_video_studio.services.pipeline import autopilot
 from local_video_studio.services.presets import DEFAULT_PRESETS
 from local_video_studio.services.project_factory import create_project
 from local_video_studio.services.project_store import load_project
 from local_video_studio.services.project_store import save_project as store_save_project
+from local_video_studio.services.subtitles import write_srt
 from local_video_studio.services.tts import DEFAULT_VOICE
 
 app = typer.Typer(no_args_is_help=True)
+
+
+@app.callback()
+def _main() -> None:
+    """Charge les variables du fichier .env avant toute commande."""
+    load_env()
 
 
 @app.command()
@@ -33,6 +41,7 @@ def make(
     captions: Path | None = typer.Option(None, exists=True),
     soundtrack: Path | None = typer.Option(None, exists=True),
     voiceover: Path | None = typer.Option(None, exists=True),
+    srt: bool = typer.Option(False, "--srt", help="Écrit aussi un fichier .srt."),
     save_project: Path | None = typer.Option(None, help="Enregistre le projet en JSON."),
 ) -> None:
     """Génère une vidéo depuis le terminal."""
@@ -50,6 +59,13 @@ def make(
     )
     if save_project:
         typer.echo(f"Projet enregistré: {store_save_project(project, save_project)}")
+    if srt:
+        subtitle_path = write_srt(
+            [scene.caption for scene in project.scenes],
+            [scene.duration for scene in project.scenes],
+            project.output.with_suffix(".srt"),
+        )
+        typer.echo(f"Sous-titres écrits: {subtitle_path}")
     result = render(project)
     typer.echo(f"Vidéo générée: {result.output}")
 
@@ -66,6 +82,7 @@ def auto(
     captions: Path | None = typer.Option(None, exists=True, help="Textes déjà rédigés."),
     tts: bool = typer.Option(False, "--tts/--no-tts", help="Génère la voix off (edge-tts)."),
     voice: str = typer.Option(DEFAULT_VOICE, help="Voix edge-tts."),
+    srt: bool = typer.Option(False, "--srt", help="Écrit aussi un fichier .srt."),
     soundtrack: Path | None = typer.Option(None, exists=True),
     save_project: Path | None = typer.Option(None, help="Enregistre le projet en JSON."),
 ) -> None:
@@ -92,9 +109,12 @@ def auto(
         output=str(output),
         enable_tts=tts,
         voice=voice,
+        write_subtitles=srt,
     )
     if save_project:
         typer.echo(f"Projet enregistré: {store_save_project(result.project, save_project)}")
+    if result.subtitles:
+        typer.echo(f"Sous-titres écrits: {result.subtitles}")
     typer.echo(f"Vidéo générée: {result.render.output}")
 
 

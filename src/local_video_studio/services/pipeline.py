@@ -8,6 +8,7 @@ from local_video_studio.render.ffmpeg import RenderResult, render
 from local_video_studio.services.ai_providers import AIConfig, AIProvider
 from local_video_studio.services.project_factory import create_project
 from local_video_studio.services.script_generator import generate_storyboard
+from local_video_studio.services.subtitles import write_srt
 from local_video_studio.services.tts import DEFAULT_VOICE, build_voiceover
 
 
@@ -16,6 +17,7 @@ class AutopilotResult:
     project: Project
     render: RenderResult
     captions: str
+    subtitles: Path | None = None
 
 
 def _resolve_captions(
@@ -47,6 +49,7 @@ def autopilot(
     *,
     enable_tts: bool = False,
     voice: str = DEFAULT_VOICE,
+    write_subtitles: bool = False,
     work_dir: Path | None = None,
 ) -> AutopilotResult:
     """Pipeline complet : storyboard (IA) → voix off (TTS) → durées → rendu FFmpeg.
@@ -86,5 +89,19 @@ def autopilot(
         output=output,
         durations=durations,
     )
+
+    subtitles: Path | None = None
+    if write_subtitles:
+        subtitles = write_srt(
+            [scene.caption for scene in project.scenes],
+            [scene.duration for scene in project.scenes],
+            project.output.with_suffix(".srt"),
+        )
+
     render_result = render(project)
-    return AutopilotResult(project=project, render=render_result, captions="\n".join(caption_lines))
+    return AutopilotResult(
+        project=project,
+        render=render_result,
+        captions="\n".join(caption_lines),
+        subtitles=subtitles,
+    )
