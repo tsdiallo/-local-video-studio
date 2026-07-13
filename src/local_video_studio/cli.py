@@ -42,6 +42,8 @@ def make(
     soundtrack: Path | None = typer.Option(None, exists=True),
     voiceover: Path | None = typer.Option(None, exists=True),
     srt: bool = typer.Option(False, "--srt", help="Écrit aussi un fichier .srt."),
+    motion: bool = typer.Option(False, "--motion", help="Zoom Ken Burns par scène."),
+    duck: bool = typer.Option(False, "--duck", help="Baisse la musique sous la voix."),
     save_project: Path | None = typer.Option(None, help="Enregistre le projet en JSON."),
 ) -> None:
     """Génère une vidéo depuis le terminal."""
@@ -56,6 +58,8 @@ def make(
         soundtrack=str(soundtrack) if soundtrack else None,
         voiceover=str(voiceover) if voiceover else None,
         output=str(output),
+        motion=motion,
+        duck_music=duck,
     )
     if save_project:
         typer.echo(f"Projet enregistré: {store_save_project(project, save_project)}")
@@ -83,6 +87,8 @@ def auto(
     tts: bool = typer.Option(False, "--tts/--no-tts", help="Génère la voix off (edge-tts)."),
     voice: str = typer.Option(DEFAULT_VOICE, help="Voix edge-tts."),
     srt: bool = typer.Option(False, "--srt", help="Écrit aussi un fichier .srt."),
+    motion: bool = typer.Option(False, "--motion", help="Zoom Ken Burns par scène."),
+    duck: bool = typer.Option(False, "--duck", help="Baisse la musique sous la voix."),
     soundtrack: Path | None = typer.Option(None, exists=True),
     save_project: Path | None = typer.Option(None, help="Enregistre le projet en JSON."),
 ) -> None:
@@ -110,6 +116,8 @@ def auto(
         enable_tts=tts,
         voice=voice,
         write_subtitles=srt,
+        motion=motion,
+        duck_music=duck,
     )
     if save_project:
         typer.echo(f"Projet enregistré: {store_save_project(result.project, save_project)}")

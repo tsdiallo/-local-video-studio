@@ -196,7 +196,20 @@ def _is_image(path: Path) -> bool:
         return False
 
 
-def scene_filter(scene: Scene, width: int, height: int, fps: int) -> str:
+def _ken_burns(zoom: float, duration: float, fps: int, width: int, height: int) -> str:
+    """Zoom progressif (Ken Burns) réparti sur toute la durée de la scène."""
+    frames = max(1, round(duration * fps))
+    increment = round((zoom - 1.0) / frames, 6)
+    return (
+        f"zoompan=z='min(zoom+{increment},{zoom})':d={frames}"
+        ":x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+        f":s={width}x{height}:fps={fps}"
+    )
+
+
+def scene_filter(
+    scene: Scene, width: int, height: int, fps: int, *, motion: bool = False
+) -> str:
     if scene.fit == FitMode.CONTAIN:
         scale = f"scale={width}:{height}:force_original_aspect_ratio=decrease"
         canvas = f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:black"
@@ -204,7 +217,12 @@ def scene_filter(scene: Scene, width: int, height: int, fps: int) -> str:
         scale = f"scale={width}:{height}:force_original_aspect_ratio=increase"
         canvas = f"crop={width}:{height}"
 
-    filters = [scale, canvas, "setsar=1", f"fps={fps}", "format=yuv420p"]
+    # zoompan fixe déjà le fps ; sinon on force fps explicitement.
+    if motion and scene.zoom > 1.0:
+        motion_stage = _ken_burns(scene.zoom, scene.duration, fps, width, height)
+    else:
+        motion_stage = f"fps={fps}"
+    filters = [scale, canvas, "setsar=1", motion_stage, "format=yuv420p"]
     if scene.caption.strip():
         caption = _escape_drawtext(scene.caption.strip())
         options = [
@@ -236,7 +254,7 @@ def build_scene_command(ffmpeg: str, scene: Scene, output: Path, project: Projec
 
     command += [
         "-vf",
-        scene_filter(scene, preset.width, preset.height, preset.fps),
+        scene_filter(scene, preset.width, preset.height, preset.fps, motion=project.motion),
         "-an",
         "-c:v",
         "libx264",
@@ -251,6 +269,26 @@ def build_scene_command(ffmpeg: str, scene: Scene, output: Path, project: Projec
         str(output),
     ]
     return command
+
+
+def mix_filter(duck: bool) -> str:
+    """Filtre de mixage voix (entrée 1) + musique (entrée 2).
+
+    Sans ducking, la musique est simplement atténuée à volume fixe. Avec ducking,
+    elle est compressée en side-chain par la voix : elle baisse automatiquement
+    quand on parle, puis remonte.
+    """
+    if duck:
+        return (
+            "[1:a]volume=1.0,asplit=2[voice1][voice2];"
+            "[2:a][voice2]sidechaincompress="
+            "threshold=0.03:ratio=8:attack=5:release=300[ducked];"
+            "[voice1][ducked]amix=inputs=2:duration=longest:dropout_transition=2[aout]"
+        )
+    return (
+        "[1:a]volume=1.0[voice];[2:a]volume=0.20[music];"
+        "[voice][music]amix=inputs=2:duration=longest:dropout_transition=2[aout]"
+    )
 
 
 def _run(command: list[str]) -> None:
@@ -318,8 +356,7 @@ def render(project: Project) -> RenderResult:
         else:
             command += [
                 "-filter_complex",
-                "[1:a]volume=1.0[voice];[2:a]volume=0.20[music];"
-                "[voice][music]amix=inputs=2:duration=longest:dropout_transition=2[aout]",
+                mix_filter(project.duck_music),
                 "-map",
                 "0:v:0",
                 "-map",

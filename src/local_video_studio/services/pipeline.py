@@ -50,6 +50,8 @@ def autopilot(
     enable_tts: bool = False,
     voice: str = DEFAULT_VOICE,
     write_subtitles: bool = False,
+    motion: bool = False,
+    duck_music: bool = False,
     work_dir: Path | None = None,
 ) -> AutopilotResult:
     """Pipeline complet : storyboard (IA) → voix off (TTS) → durées → rendu FFmpeg.
@@ -88,6 +90,8 @@ def autopilot(
         voiceover=resolved_voiceover,
         output=output,
         durations=durations,
+        motion=motion,
+        duck_music=duck_music,
     )
 
     subtitles: Path | None = None

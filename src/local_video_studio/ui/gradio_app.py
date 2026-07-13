@@ -172,6 +172,8 @@ def run_autopilot(
     enable_tts: bool,
     voice: str,
     enable_srt: bool,
+    enable_motion: bool,
+    enable_duck: bool,
 ) -> tuple[str | None, str, str]:
     try:
         config = _config(provider_name, model, api_key, base_url)
@@ -189,6 +191,8 @@ def run_autopilot(
             enable_tts=enable_tts,
             voice=voice or DEFAULT_VOICE,
             write_subtitles=enable_srt,
+            motion=enable_motion,
+            duck_music=enable_duck,
         )
         updated_captions = result.captions or captions or ""
         return (
@@ -285,6 +289,17 @@ def build_app() -> gr.Blocks:
                             label="Sous-titres .srt",
                             info="Écrit un fichier de sous-titres à côté de la vidéo.",
                         )
+                        with gr.Row():
+                            enable_motion = gr.Checkbox(
+                                value=False,
+                                label="Zoom Ken Burns",
+                                info="Zoom progressif automatique par scène (expérimental).",
+                            )
+                            enable_duck = gr.Checkbox(
+                                value=False,
+                                label="Ducking musique",
+                                info="Baisse la musique quand la voix parle (expérimental).",
+                            )
                         with gr.Row():
                             autopilot_button = gr.Button(
                                 "🚀 Tout générer (storyboard + voix + vidéo)", variant="primary"
@@ -387,6 +402,8 @@ def build_app() -> gr.Blocks:
                 enable_tts,
                 voice,
                 enable_srt,
+                enable_motion,
+                enable_duck,
             ],
             outputs=[preview, captions, status],
         )
