@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -9,6 +10,22 @@ from pathlib import Path
 from PIL import Image
 
 from local_video_studio.domain.models import FitMode, Project, Scene
+
+# Polices couramment installées, testées dans l'ordre par plateforme.
+_FONT_CANDIDATES: tuple[str, ...] = (
+    # Linux
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+    "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/TTF/DejaVuSans.ttf",
+    # macOS
+    "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "/System/Library/Fonts/Helvetica.ttc",
+    "/Library/Fonts/Arial.ttf",
+    # Windows
+    "C:/Windows/Fonts/arial.ttf",
+    "C:/Windows/Fonts/segoeui.ttf",
+)
 
 
 class FFmpegNotFoundError(RuntimeError):
@@ -35,13 +52,33 @@ def require_ffmpeg() -> str:
     return executable
 
 
+def default_fontfile() -> Path | None:
+    """Retourne une police lisible par FFmpeg, ou None si aucune n'est trouvée.
+
+    L'utilisateur peut forcer une police via la variable LOCAL_VIDEO_STUDIO_FONT.
+    """
+    override = os.getenv("LOCAL_VIDEO_STUDIO_FONT")
+    if override:
+        candidate = Path(override).expanduser()
+        if candidate.exists():
+            return candidate
+    for path in _FONT_CANDIDATES:
+        candidate = Path(path)
+        if candidate.exists():
+            return candidate
+    return None
+
+
 def _escape_drawtext(text: str) -> str:
-    return (
-        text.replace("\\", r"\\")
-        .replace(":", r"\:")
-        .replace("'", r"\'")
-        .replace("%", r"\%")
-    )
+    # Le texte est encadré par des guillemets simples dans le filtre. À l'intérieur
+    # de ces guillemets, FFmpeg laisse ":", ",", "%" et "\\" littéraux : seule
+    # l'apostrophe doit être échappée en fermant la chaîne, en insérant une
+    # apostrophe protégée, puis en la rouvrant ('\'' -> ' \' ').
+    return text.replace("'", "'\\''")
+
+
+def _escape_filter_arg(text: str) -> str:
+    return text.replace("'", "'\\''")
 
 
 def _is_image(path: Path) -> bool:
@@ -64,12 +101,22 @@ def scene_filter(scene: Scene, width: int, height: int, fps: int) -> str:
     filters = [scale, canvas, "setsar=1", f"fps={fps}", "format=yuv420p"]
     if scene.caption.strip():
         caption = _escape_drawtext(scene.caption.strip())
-        filters.append(
-            "drawtext="
-            f"text='{caption}':fontcolor=white:fontsize=h/18:"
-            "box=1:boxcolor=black@0.55:boxborderw=24:"
-            "x=(w-text_w)/2:y=h-text_h-h/12"
-        )
+        options = [
+            f"text='{caption}'",
+            "fontcolor=white",
+            "fontsize=h/18",
+            "box=1",
+            "boxcolor=black@0.55",
+            "boxborderw=24",
+            "x=(w-text_w)/2",
+            "y=h-text_h-h/12",
+            # Texte affiché tel quel : pas d'interprétation de "%" ni de "\\".
+            "expansion=none",
+        ]
+        fontfile = default_fontfile()
+        if fontfile is not None:
+            options.insert(1, f"fontfile='{_escape_filter_arg(fontfile.as_posix())}'")
+        filters.append("drawtext=" + ":".join(options))
     return ",".join(filters)
 
 

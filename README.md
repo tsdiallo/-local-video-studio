@@ -160,6 +160,16 @@ ANTHROPIC_API_KEY=
 OLLAMA_BASE_URL=http://localhost:11434
 ```
 
+### Police des légendes
+
+Les légendes sont incrustées avec `drawtext`. L'application détecte automatiquement
+une police système courante (DejaVu, Liberation, Arial, Helvetica…). Si aucune n'est
+trouvée, ou pour imposer une police précise, définis :
+
+```bash
+export LOCAL_VIDEO_STUDIO_FONT="/chemin/vers/police.ttf"
+```
+
 Le fichier `.env` ne doit jamais être committé. Attention : l’application lit directement les variables du processus ; charge le fichier avant le lancement ou exporte les variables dans ton terminal.
 
 macOS/Linux :
