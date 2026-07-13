@@ -7,6 +7,7 @@ import typer
 from local_video_studio.render.ffmpeg import render
 from local_video_studio.services.ai_providers import AIConfig, AIProvider
 from local_video_studio.services.env import load_env
+from local_video_studio.services.image_gen import DEFAULT_IMAGE_MODEL
 from local_video_studio.services.pipeline import autopilot
 from local_video_studio.services.presets import DEFAULT_PRESETS
 from local_video_studio.services.project_factory import create_project
@@ -76,7 +77,7 @@ def make(
 
 @app.command()
 def auto(
-    media: list[Path] = typer.Argument(..., exists=True),
+    media: list[Path] | None = typer.Argument(None, help="Médias (facultatif si --images)."),
     subject: str = typer.Option("", "--subject", "-s", help="Sujet passé à l'IA."),
     provider: str = typer.Option(AIProvider.NONE.value, help="Fournisseur IA."),
     model: str = typer.Option("", help="Modèle IA (défaut du fournisseur si vide)."),
@@ -89,10 +90,13 @@ def auto(
     srt: bool = typer.Option(False, "--srt", help="Écrit aussi un fichier .srt."),
     motion: bool = typer.Option(False, "--motion", help="Zoom Ken Burns par scène."),
     duck: bool = typer.Option(False, "--duck", help="Baisse la musique sous la voix."),
+    images: bool = typer.Option(False, "--images", help="Génère les images (sans média)."),
+    scenes: int = typer.Option(3, min=1, max=20, help="Nombre de scènes si --images."),
+    image_model: str = typer.Option(DEFAULT_IMAGE_MODEL, help="Modèle de génération d'images."),
     soundtrack: Path | None = typer.Option(None, exists=True),
     save_project: Path | None = typer.Option(None, help="Enregistre le projet en JSON."),
 ) -> None:
-    """Pipeline complet : storyboard IA, voix off et rendu en une commande."""
+    """Pipeline complet : storyboard IA, images, voix off et rendu en une commande."""
     if preset not in DEFAULT_PRESETS:
         raise typer.BadParameter(f"Preset inconnu. Valeurs: {', '.join(DEFAULT_PRESETS)}")
     try:
@@ -100,6 +104,11 @@ def auto(
     except ValueError as exc:
         valid = ", ".join(item.value for item in AIProvider)
         raise typer.BadParameter(f"Fournisseur inconnu. Valeurs: {valid}") from exc
+
+    media = media or []
+    for path in media:
+        if not path.exists():
+            raise typer.BadParameter(f"Média introuvable: {path}")
 
     ai_config = AIConfig(provider=provider_enum, model=model)
     caption_text = captions.read_text(encoding="utf-8") if captions else ""
@@ -116,6 +125,9 @@ def auto(
         enable_tts=tts,
         voice=voice,
         write_subtitles=srt,
+        generate_images=images,
+        scene_count=scenes,
+        image_model=image_model,
         motion=motion,
         duck_music=duck,
     )
