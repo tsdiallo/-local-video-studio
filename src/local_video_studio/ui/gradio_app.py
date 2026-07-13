@@ -24,6 +24,7 @@ from local_video_studio.services.project_factory import create_project
 from local_video_studio.services.project_store import save_project
 from local_video_studio.services.script_generator import generate_storyboard
 from local_video_studio.services.tts import DEFAULT_VOICE, TTSError, TTSNotAvailableError
+from local_video_studio.services.video_gen import VideoGenError
 
 
 def _config(provider_name: str, model: str, api_key: str, base_url: str) -> AIConfig:
@@ -175,6 +176,7 @@ def run_autopilot(
     enable_motion: bool,
     enable_duck: bool,
     enable_images: bool,
+    enable_clips: bool,
     scene_count: float,
     use_cache: bool,
     transition: float,
@@ -198,6 +200,7 @@ def run_autopilot(
             motion=enable_motion,
             duck_music=enable_duck,
             generate_images=enable_images,
+            generate_clips=enable_clips,
             scene_count=int(scene_count),
             use_cache=use_cache,
             transition_seconds=float(transition),
@@ -215,6 +218,7 @@ def run_autopilot(
         RenderError,
         TTSError,
         TTSNotAvailableError,
+        VideoGenError,
     ) as exc:
         return None, captions or "", f"❌ {exc}"
 
@@ -314,8 +318,13 @@ def build_app() -> gr.Blocks:
                                 label="Générer les images (IA)",
                                 info="Sans média : crée une image par scène (OpenAI).",
                             )
+                            enable_clips = gr.Checkbox(
+                                value=False,
+                                label="Générer des clips vidéo (IA)",
+                                info="Sans média : un clip par scène (MiniMax, expérimental).",
+                            )
                             scene_count = gr.Slider(
-                                1, 12, value=3, step=1, label="Scènes si génération d'images"
+                                1, 12, value=3, step=1, label="Scènes si génération IA"
                             )
                         use_cache = gr.Checkbox(
                             value=True,
@@ -431,6 +440,7 @@ def build_app() -> gr.Blocks:
                 enable_motion,
                 enable_duck,
                 enable_images,
+                enable_clips,
                 scene_count,
                 use_cache,
                 transition,

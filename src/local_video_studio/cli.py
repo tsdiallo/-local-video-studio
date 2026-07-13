@@ -16,6 +16,7 @@ from local_video_studio.services.project_store import load_project
 from local_video_studio.services.project_store import save_project as store_save_project
 from local_video_studio.services.subtitles import write_srt
 from local_video_studio.services.tts import DEFAULT_VOICE
+from local_video_studio.services.video_gen import DEFAULT_VIDEO_MODEL
 
 app = typer.Typer(no_args_is_help=True)
 queue_app = typer.Typer(no_args_is_help=True, help="File de rendu locale (batch).")
@@ -99,8 +100,10 @@ def auto(
     duck: bool = typer.Option(False, "--duck", help="Baisse la musique sous la voix."),
     transition: float = typer.Option(0.0, min=0.0, max=5.0, help="Fondu au noir (s) par scène."),
     images: bool = typer.Option(False, "--images", help="Génère les images (sans média)."),
-    scenes: int = typer.Option(3, min=1, max=20, help="Nombre de scènes si --images."),
+    clips: bool = typer.Option(False, "--clips", help="Génère des clips vidéo (sans média)."),
+    scenes: int = typer.Option(3, min=1, max=20, help="Nombre de scènes si --images/--clips."),
     image_model: str = typer.Option(DEFAULT_IMAGE_MODEL, help="Modèle de génération d'images."),
+    video_model: str = typer.Option(DEFAULT_VIDEO_MODEL, help="Modèle de génération de clips."),
     cache: bool = typer.Option(True, "--cache/--no-cache", help="Réutilise les résultats IA."),
     soundtrack: Path | None = typer.Option(None, exists=True),
     save_project: Path | None = typer.Option(None, help="Enregistre le projet en JSON."),
@@ -135,8 +138,10 @@ def auto(
         voice=voice,
         write_subtitles=srt,
         generate_images=images,
+        generate_clips=clips,
         scene_count=scenes,
         image_model=image_model,
+        video_model=video_model,
         use_cache=cache,
         motion=motion,
         duck_music=duck,

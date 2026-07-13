@@ -17,6 +17,7 @@ from local_video_studio.services.project_factory import create_project
 from local_video_studio.services.script_generator import generate_storyboard
 from local_video_studio.services.subtitles import write_srt
 from local_video_studio.services.tts import DEFAULT_VOICE, build_voiceover
+from local_video_studio.services.video_gen import DEFAULT_VIDEO_MODEL, generate_clip
 
 
 @dataclass(frozen=True)
@@ -82,16 +83,18 @@ def autopilot(
     duck_music: bool = False,
     transition_seconds: float = 0.0,
     generate_images: bool = False,
+    generate_clips: bool = False,
     scene_count: int = 3,
     image_model: str = DEFAULT_IMAGE_MODEL,
+    video_model: str = DEFAULT_VIDEO_MODEL,
     use_cache: bool = True,
     work_dir: Path | None = None,
 ) -> AutopilotResult:
-    """Pipeline complet : (images IA) → storyboard → voix off → durées → rendu FFmpeg.
+    """Pipeline complet : (clips/images IA) → storyboard → voix off → durées → rendu.
 
     Si `captions` est vide et qu'un fournisseur IA est actif, le storyboard est généré.
-    Si `generate_images` est vrai et qu'aucun média n'est fourni, une image par scène
-    est générée à partir du storyboard.
+    Sans média, `generate_clips` génère un clip vidéo par scène (prioritaire) ou
+    `generate_images` génère une image par scène, à partir du storyboard.
     Si `enable_tts` est vrai, une voix off est synthétisée et la durée de chaque scène
     est calée sur sa narration.
     """
@@ -99,9 +102,9 @@ def autopilot(
     cache = Cache(work_root / ".cache", enabled=use_cache)
 
     if not files:
-        if not (generate_images and _has_ai(ai_config)):
+        if not ((generate_clips or generate_images) and _has_ai(ai_config)):
             raise ValueError(
-                "Ajoute au moins un média, ou active la génération d'images IA."
+                "Ajoute au moins un média, ou active la génération d'images/clips IA."
             )
         count = max(1, scene_count)
         text = _resolve_captions(captions, ai_config, subject, count, duration, preset_name, cache)
@@ -110,17 +113,32 @@ def autopilot(
         size = preset_image_size(preset.width, preset.height)
         prompts = [f"{subject}. Scène : {line}".strip(" .") for line in caption_lines]
         assert ai_config is not None  # garanti par _has_ai ci-dessus
-        images = [
-            cache.file(
-                cache.key("image", image_model, size, prompt),
-                ".png",
-                lambda out, prompt=prompt: generate_image(
-                    ai_config, prompt, out, model=image_model, size=size
-                ),
-            )
-            for prompt in prompts
-        ]
-        files = [str(path) for path in images]
+        if generate_clips:
+            files = [
+                str(
+                    cache.file(
+                        cache.key("clip", video_model, prompt),
+                        ".mp4",
+                        lambda out, prompt=prompt: generate_clip(
+                            ai_config, prompt, out, model=video_model
+                        ),
+                    )
+                )
+                for prompt in prompts
+            ]
+        else:
+            files = [
+                str(
+                    cache.file(
+                        cache.key("image", image_model, size, prompt),
+                        ".png",
+                        lambda out, prompt=prompt: generate_image(
+                            ai_config, prompt, out, model=image_model, size=size
+                        ),
+                    )
+                )
+                for prompt in prompts
+            ]
     else:
         text = _resolve_captions(
             captions, ai_config, subject, len(files), duration, preset_name, cache

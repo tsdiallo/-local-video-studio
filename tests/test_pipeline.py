@@ -219,6 +219,36 @@ def test_autopilot_no_cache_recomputes(
     assert storyboard_calls["count"] == 2
 
 
+def test_autopilot_generates_clips_when_no_media(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    captured = _capture_render(monkeypatch)
+    monkeypatch.setattr(pipeline, "generate_storyboard", lambda *a, **k: "Plan\nContre-plan")
+
+    def fake_generate_clip(config, prompt, output, **kwargs):
+        Path(output).write_bytes(b"MP4")
+        return output
+
+    monkeypatch.setattr(pipeline, "generate_clip", fake_generate_clip)
+    pipeline.autopilot(
+        [],
+        "un renard",
+        "",
+        AIConfig(provider=AIProvider.MINIMAX, api_key="k"),
+        4.0,
+        "Carré 1:1",
+        None,
+        None,
+        str(tmp_path / "out.mp4"),
+        generate_clips=True,
+        scene_count=2,
+        work_dir=tmp_path,
+    )
+    project = captured["project"]
+    assert len(project.scenes) == 2
+    assert all(str(scene.source).endswith(".mp4") for scene in project.scenes)
+
+
 def test_autopilot_tts_requires_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _capture_render(monkeypatch)
     files = _media(tmp_path, 1)

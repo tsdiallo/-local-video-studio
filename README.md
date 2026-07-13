@@ -10,7 +10,9 @@ La version `0.2.0` ajoute un assistant IA multi-provider pour générer automati
 - **Ollama en local**, notamment avec Llama 3
 - mode manuel sans IA
 
-> Important : l’IA génère actuellement les textes du storyboard. Le rendu final reste effectué par FFmpeg avec les médias fournis. Cette version ne génère pas encore des clips vidéo entièrement synthétiques à partir d’un prompt.
+> Important : l’IA génère les textes du storyboard, et peut aussi générer les
+> images (OpenAI) ou des clips vidéo (MiniMax/Hailuo, expérimental) par scène. Le
+> rendu final reste assemblé par FFmpeg.
 
 ## Fonctionnalités
 
@@ -30,7 +32,8 @@ La version `0.2.0` ajoute un assistant IA multi-provider pour générer automati
 - Nouvelles tentatives automatiques (backoff) sur les erreurs réseau des fournisseurs.
 - **Zoom Ken Burns**, **ducking musique/voix** et **fondus au noir** par scène (optionnels).
 - **Génération d'images par scène** (texte → vidéo sans média, via OpenAI).
-- **Cache des résultats IA** (storyboard, images) pour des reruns rapides.
+- **Génération de clips vidéo par scène** (MiniMax/Hailuo, expérimental).
+- **Cache des résultats IA** (storyboard, images, clips) pour des reruns rapides.
 - **File de rendu locale** (batch) avec reprise des tâches échouées.
 - Export MP4 H.264/AAC avec FFmpeg.
 - CLI pour automatiser les rendus.
@@ -269,6 +272,25 @@ sans importer de média, puis clique sur **🚀 Tout générer**.
 > crédits API. Le modèle par défaut est `gpt-image-1` (`--image-model` pour en
 > changer).
 
+### Clips vidéo générés (expérimental)
+
+À la place des images, l'app peut générer un **clip vidéo par scène** via
+MiniMax/Hailuo (option `--clips`, ou case **Générer des clips vidéo (IA)**) :
+
+```bash
+local-video-studio auto \
+  --subject "Vagues au coucher du soleil" \
+  --provider "MiniMax" \
+  --clips --scenes 3 \
+  --output outputs/vagues.mp4
+```
+
+> ⚠️ **Expérimental et non vérifié.** Le contrat d'API vidéo MiniMax/Hailuo
+> (endpoints, statuts, récupération du fichier) est implémenté « best-effort » et
+> doit être validé avec une vraie clé. La génération est asynchrone (soumission,
+> attente, téléchargement) et peut prendre plusieurs minutes par scène. Le modèle
+> par défaut est `MiniMax-Hailuo-02` (`--video-model` pour en changer).
+
 ## File de rendu locale (batch)
 
 Pour produire plusieurs vidéos sans surveillance, enregistre chaque projet en
@@ -389,7 +411,8 @@ src/local_video_studio/
 │   ├── project_store.py
 │   ├── script_generator.py
 │   ├── subtitles.py
-│   └── tts.py
+│   ├── tts.py
+│   └── video_gen.py
 └── ui/
     └── gradio_app.py
 ```
@@ -401,7 +424,8 @@ src/local_video_studio/
 - `tts.py` : synthèse vocale edge-tts, durée par scène et assemblage de la voix off.
 - `subtitles.py` : génération d'un fichier `.srt` à partir des scènes.
 - `image_gen.py` : génération d'une image par scène via l'API OpenAI Images.
-- `cache.py` : cache adressé par contenu des résultats IA (storyboard, images).
+- `video_gen.py` : génération d'un clip vidéo par scène (MiniMax/Hailuo, async).
+- `cache.py` : cache adressé par contenu des résultats IA (storyboard, images, clips).
 - `jobs.py` : file de rendu locale persistée, avec reprise des tâches.
 - `pipeline.py` : orchestration « Tout générer » (images → storyboard → voix off → durées → rendu).
 - `project_store.py` : sauvegarde et chargement d'un projet en JSON.
@@ -430,7 +454,7 @@ Une URL personnalisée peut être fournie dans l’interface pour un proxy compa
 
 ## Limites actuelles
 
-- Pas encore de génération text-to-video MiniMax/Hailuo.
+- La génération de clips MiniMax/Hailuo est expérimentale et son contrat d’API n’a pas été vérifié.
 - La génération d’images passe par OpenAI et consomme des crédits API.
 - La voix off TTS nécessite une connexion réseau (service Edge en ligne).
 - Pas encore de transcription Whisper.
@@ -455,7 +479,7 @@ Une URL personnalisée peut être fournie dans l’interface pour un proxy compa
 
 ### 0.5
 
-- génération de clips via MiniMax/Hailuo et fournisseurs compatibles ;
+- ✅ génération de clips via MiniMax/Hailuo (expérimental, à valider) ;
 - suivi asynchrone des tâches vidéo ;
 - ✅ cache des assets et reprise après erreur ;
 - ✅ file de rendu locale.
