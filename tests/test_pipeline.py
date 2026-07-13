@@ -119,17 +119,12 @@ def test_autopilot_generates_images_when_no_media(
     captured = _capture_render(monkeypatch)
     monkeypatch.setattr(pipeline, "generate_storyboard", lambda *a, **k: "Plan large\nGros plan")
 
-    def fake_build_images(prompts, work_dir, config, **kwargs):
-        assert list(prompts)  # au moins un prompt dérivé du storyboard
-        paths = []
-        for index in range(len(list(prompts))):
-            path = Path(work_dir) / f"img-{index}.png"
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(b"PNG")
-            paths.append(path)
-        return paths
+    def fake_generate_image(config, prompt, output, **kwargs):
+        assert prompt.strip()  # prompt dérivé du storyboard
+        Path(output).write_bytes(b"PNG")
+        return output
 
-    monkeypatch.setattr(pipeline, "build_images", fake_build_images)
+    monkeypatch.setattr(pipeline, "generate_image", fake_generate_image)
     result = pipeline.autopilot(
         [],
         "un renard",
@@ -142,10 +137,86 @@ def test_autopilot_generates_images_when_no_media(
         str(tmp_path / "out.mp4"),
         generate_images=True,
         scene_count=2,
+        work_dir=tmp_path,
     )
     project = captured["project"]
     assert len(project.scenes) == 2
     assert result.captions == "Plan large\nGros plan"
+
+
+def test_autopilot_caches_storyboard_and_images(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _capture_render(monkeypatch)
+    storyboard_calls = {"count": 0}
+    image_calls = {"count": 0}
+
+    def fake_storyboard(*a, **k):
+        storyboard_calls["count"] += 1
+        return "Plan large\nGros plan"
+
+    def fake_generate_image(config, prompt, output, **kwargs):
+        image_calls["count"] += 1
+        Path(output).write_bytes(b"PNG")
+        return output
+
+    monkeypatch.setattr(pipeline, "generate_storyboard", fake_storyboard)
+    monkeypatch.setattr(pipeline, "generate_image", fake_generate_image)
+
+    kwargs = dict(
+        subject="un renard",
+        captions="",
+        ai_config=AIConfig(provider=AIProvider.OPENAI, api_key="k"),
+        duration=4.0,
+        preset_name="Carré 1:1",
+        soundtrack=None,
+        voiceover=None,
+        output=str(tmp_path / "out.mp4"),
+        generate_images=True,
+        scene_count=2,
+        work_dir=tmp_path,
+    )
+    pipeline.autopilot([], **kwargs)
+    pipeline.autopilot([], **kwargs)
+    # Deuxième run : tout est servi depuis le cache.
+    assert storyboard_calls["count"] == 1
+    assert image_calls["count"] == 2  # 2 scènes, générées une seule fois
+
+
+def test_autopilot_no_cache_recomputes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _capture_render(monkeypatch)
+    storyboard_calls = {"count": 0}
+    monkeypatch.setattr(
+        pipeline,
+        "generate_storyboard",
+        lambda *a, **k: storyboard_calls.__setitem__("count", storyboard_calls["count"] + 1)
+        or "Une\nDeux",
+    )
+
+    def fake_generate_image(config, prompt, output, **kwargs):
+        Path(output).write_bytes(b"PNG")
+        return output
+
+    monkeypatch.setattr(pipeline, "generate_image", fake_generate_image)
+    kwargs = dict(
+        subject="renard",
+        captions="",
+        ai_config=AIConfig(provider=AIProvider.OPENAI, api_key="k"),
+        duration=4.0,
+        preset_name="Carré 1:1",
+        soundtrack=None,
+        voiceover=None,
+        output=str(tmp_path / "out.mp4"),
+        generate_images=True,
+        scene_count=2,
+        use_cache=False,
+        work_dir=tmp_path,
+    )
+    pipeline.autopilot([], **kwargs)
+    pipeline.autopilot([], **kwargs)
+    assert storyboard_calls["count"] == 2
 
 
 def test_autopilot_tts_requires_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

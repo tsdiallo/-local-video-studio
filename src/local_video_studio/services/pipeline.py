@@ -6,9 +6,10 @@ from pathlib import Path
 from local_video_studio.domain.models import Project
 from local_video_studio.render.ffmpeg import RenderResult, render
 from local_video_studio.services.ai_providers import AIConfig, AIProvider
+from local_video_studio.services.cache import Cache
 from local_video_studio.services.image_gen import (
     DEFAULT_IMAGE_MODEL,
-    build_images,
+    generate_image,
     preset_image_size,
 )
 from local_video_studio.services.presets import DEFAULT_PRESETS
@@ -37,13 +38,30 @@ def _resolve_captions(
     scene_count: int,
     duration: float,
     preset_name: str,
+    cache: Cache | None = None,
 ) -> str:
     text = captions.strip()
     if text:
         return text
-    if ai_config is not None and ai_config.provider is not AIProvider.NONE:
+    if not _has_ai(ai_config):
+        return ""
+    assert ai_config is not None  # garanti par _has_ai
+
+    def produce() -> str:
         return generate_storyboard(ai_config, subject, scene_count, duration, preset_name)
-    return ""
+
+    if cache is None:
+        return produce()
+    key = cache.key(
+        "storyboard",
+        ai_config.provider.value,
+        ai_config.resolved_model,
+        subject,
+        scene_count,
+        duration,
+        preset_name,
+    )
+    return cache.text(key, produce)
 
 
 def autopilot(
@@ -65,6 +83,7 @@ def autopilot(
     generate_images: bool = False,
     scene_count: int = 3,
     image_model: str = DEFAULT_IMAGE_MODEL,
+    use_cache: bool = True,
     work_dir: Path | None = None,
 ) -> AutopilotResult:
     """Pipeline complet : (images IA) → storyboard → voix off → durées → rendu FFmpeg.
@@ -76,6 +95,7 @@ def autopilot(
     est calée sur sa narration.
     """
     work_root = Path(work_dir) if work_dir is not None else Path(output).parent
+    cache = Cache(work_root / ".cache", enabled=use_cache)
 
     if not files:
         if not (generate_images and _has_ai(ai_config)):
@@ -83,21 +103,26 @@ def autopilot(
                 "Ajoute au moins un média, ou active la génération d'images IA."
             )
         count = max(1, scene_count)
-        text = _resolve_captions(captions, ai_config, subject, count, duration, preset_name)
+        text = _resolve_captions(captions, ai_config, subject, count, duration, preset_name, cache)
         caption_lines = [line.strip() for line in text.splitlines() if line.strip()] or [subject]
         preset = DEFAULT_PRESETS[preset_name]
+        size = preset_image_size(preset.width, preset.height)
         prompts = [f"{subject}. Scène : {line}".strip(" .") for line in caption_lines]
-        images = build_images(
-            prompts,
-            work_root / ".images",
-            ai_config,  # type: ignore[arg-type]  # _has_ai garantit non-None
-            model=image_model,
-            size=preset_image_size(preset.width, preset.height),
-        )
+        assert ai_config is not None  # garanti par _has_ai ci-dessus
+        images = [
+            cache.file(
+                cache.key("image", image_model, size, prompt),
+                ".png",
+                lambda out, prompt=prompt: generate_image(
+                    ai_config, prompt, out, model=image_model, size=size
+                ),
+            )
+            for prompt in prompts
+        ]
         files = [str(path) for path in images]
     else:
         text = _resolve_captions(
-            captions, ai_config, subject, len(files), duration, preset_name
+            captions, ai_config, subject, len(files), duration, preset_name, cache
         )
         caption_lines = [line.strip() for line in text.splitlines() if line.strip()]
 
