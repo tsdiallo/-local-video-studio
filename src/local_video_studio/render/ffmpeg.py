@@ -208,7 +208,13 @@ def _ken_burns(zoom: float, duration: float, fps: int, width: int, height: int) 
 
 
 def scene_filter(
-    scene: Scene, width: int, height: int, fps: int, *, motion: bool = False
+    scene: Scene,
+    width: int,
+    height: int,
+    fps: int,
+    *,
+    motion: bool = False,
+    transition: float = 0.0,
 ) -> str:
     if scene.fit == FitMode.CONTAIN:
         scale = f"scale={width}:{height}:force_original_aspect_ratio=decrease"
@@ -241,6 +247,13 @@ def scene_filter(
         if fontfile is not None:
             options.insert(1, f"fontfile='{_escape_filter_arg(fontfile.as_posix())}'")
         filters.append("drawtext=" + ":".join(options))
+
+    # Fondu au noir en entrée/sortie, appliqué en dernier (sur l'image et le texte).
+    if transition > 0.0:
+        fade = min(transition, scene.duration / 2)
+        fade_out_start = max(0.0, scene.duration - fade)
+        filters.append(f"fade=t=in:st=0:d={fade:g}")
+        filters.append(f"fade=t=out:st={fade_out_start:g}:d={fade:g}")
     return ",".join(filters)
 
 
@@ -254,7 +267,14 @@ def build_scene_command(ffmpeg: str, scene: Scene, output: Path, project: Projec
 
     command += [
         "-vf",
-        scene_filter(scene, preset.width, preset.height, preset.fps, motion=project.motion),
+        scene_filter(
+            scene,
+            preset.width,
+            preset.height,
+            preset.fps,
+            motion=project.motion,
+            transition=project.transition_seconds,
+        ),
         "-an",
         "-c:v",
         "libx264",

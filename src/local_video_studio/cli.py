@@ -50,6 +50,7 @@ def make(
     srt: bool = typer.Option(False, "--srt", help="Écrit aussi un fichier .srt."),
     motion: bool = typer.Option(False, "--motion", help="Zoom Ken Burns par scène."),
     duck: bool = typer.Option(False, "--duck", help="Baisse la musique sous la voix."),
+    transition: float = typer.Option(0.0, min=0.0, max=5.0, help="Fondu au noir (s) par scène."),
     save_project: Path | None = typer.Option(None, help="Enregistre le projet en JSON."),
 ) -> None:
     """Génère une vidéo depuis le terminal."""
@@ -66,6 +67,7 @@ def make(
         output=str(output),
         motion=motion,
         duck_music=duck,
+        transition_seconds=transition,
     )
     if save_project:
         typer.echo(f"Projet enregistré: {store_save_project(project, save_project)}")
@@ -95,6 +97,7 @@ def auto(
     srt: bool = typer.Option(False, "--srt", help="Écrit aussi un fichier .srt."),
     motion: bool = typer.Option(False, "--motion", help="Zoom Ken Burns par scène."),
     duck: bool = typer.Option(False, "--duck", help="Baisse la musique sous la voix."),
+    transition: float = typer.Option(0.0, min=0.0, max=5.0, help="Fondu au noir (s) par scène."),
     images: bool = typer.Option(False, "--images", help="Génère les images (sans média)."),
     scenes: int = typer.Option(3, min=1, max=20, help="Nombre de scènes si --images."),
     image_model: str = typer.Option(DEFAULT_IMAGE_MODEL, help="Modèle de génération d'images."),
@@ -137,6 +140,7 @@ def auto(
         use_cache=cache,
         motion=motion,
         duck_music=duck,
+        transition_seconds=transition,
     )
     if save_project:
         typer.echo(f"Projet enregistré: {store_save_project(result.project, save_project)}")

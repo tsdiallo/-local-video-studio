@@ -28,7 +28,7 @@ La version `0.2.0` ajoute un assistant IA multi-provider pour générer automati
 - **Sous-titres `.srt`** générés automatiquement à partir du storyboard.
 - Chargement automatique du fichier `.env`.
 - Nouvelles tentatives automatiques (backoff) sur les erreurs réseau des fournisseurs.
-- **Zoom Ken Burns** et **ducking musique/voix** automatiques (optionnels).
+- **Zoom Ken Burns**, **ducking musique/voix** et **fondus au noir** par scène (optionnels).
 - **Génération d'images par scène** (texte → vidéo sans média, via OpenAI).
 - **Cache des résultats IA** (storyboard, images) pour des reruns rapides.
 - **File de rendu locale** (batch) avec reprise des tâches échouées.
@@ -298,17 +298,20 @@ IA** dans l'interface.
 
 ## Effets automatiques (expérimental)
 
-Deux effets automatisent la mise en valeur sans montage manuel. Ils sont
+Trois effets automatisent la mise en valeur sans montage manuel. Ils sont
 **désactivés par défaut** :
 
 - `--motion` : **zoom Ken Burns** progressif par scène (utilise le champ
   `Scene.zoom`, `1.08` par défaut) ;
 - `--duck` : **ducking** de la musique, qui baisse automatiquement sous la voix
-  (compression side-chain) au lieu d'un volume fixe.
+  (compression side-chain) au lieu d'un volume fixe ;
+- `--transition 0.5` : **fondu au noir** en entrée/sortie de chaque scène (durée
+  en secondes, bornée à la moitié de la scène). Ce fondu par scène ne décale pas
+  l'audio, contrairement à un vrai fondu enchaîné entre scènes (non implémenté).
 
 ```bash
 local-video-studio auto media/*.jpg --subject "Démo" --tts --motion --duck \
-  --soundtrack musique.mp3 --output outputs/demo.mp4
+  --transition 0.5 --soundtrack musique.mp3 --output outputs/demo.mp4
 ```
 
 Dans l'interface, coche **Zoom Ken Burns** et/ou **Ducking musique** avant

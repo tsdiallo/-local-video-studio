@@ -47,6 +47,8 @@ class Project(BaseModel):
     motion: bool = False
     # Abaisse la musique sous la voix (side-chain) quand les deux sont présentes.
     duck_music: bool = False
+    # Durée du fondu d'entrée/sortie au noir par scène (0 = désactivé).
+    transition_seconds: float = Field(default=0.0, ge=0.0, le=5.0)
 
     @field_validator("soundtrack", "voiceover")
     @classmethod
